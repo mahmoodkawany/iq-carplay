@@ -64,6 +64,16 @@ function fakeQf(opts: FakeOptions = {}) {
     if (u.pathname.endsWith('/quran/verses/uthmani')) {
       return res(200, { verses: [{ id: 1, verse_key: `${u.searchParams.get('chapter_number')}:1`, text_uthmani: FATIHA_1 }] });
     }
+    const all = /\/chapter_recitations\/(\d+)$/.exec(u.pathname);
+    if (all) {
+      return res(200, {
+        audio_files: [
+          { id: 2, chapter_id: 2, file_size: 9, format: 'mp3', audio_url: `https://download.quranicaudio.com/qdc/${all[1]}/2.mp3` },
+          { id: 1, chapter_id: 1, file_size: 9, format: 'mp3', audio_url: `https://download.quranicaudio.com/qdc/${all[1]}/1.mp3`, duration: 50_000 },
+          { id: 3, chapter_id: 3, file_size: 9, format: 'mp3', audio_url: 'http://insecure.example/3.mp3' },
+        ],
+      });
+    }
     const m = /\/chapter_recitations\/(\d+)\/(\d+)$/.exec(u.pathname);
     if (m) {
       return res(200, {
@@ -359,6 +369,21 @@ describe('Quran endpoints', () => {
 
     expect((await read(await api.quranAudio(get(`/api/v1/quran/audio?reciter=${unlinkedId}&chapter=1`, { token })))).status).toBe(404);
     expect((await read(await api.quranAudio(get(`/api/v1/quran/audio?reciter=${alafasyId}&chapter=200`, { token })))).status).toBe(400);
+  });
+
+  it('all surahs of one reciter in one call (Android Auto), https only, sorted and cached', async () => {
+    const qf = fakeQf();
+    const api = apiWith(new QuranClient(CFG, { fetch: qf.fetchFn }));
+    const ok = await read(await api.quranAudioAll(get(`/api/v1/quran/audio/all?reciter=${alafasyId}`, { token })));
+    expect(ok.status).toBe(200);
+    expect(ok.body.items).toEqual([
+      { chapter: 1, url: 'https://download.quranicaudio.com/qdc/7/1.mp3', duration_ms: 50_000 },
+      { chapter: 2, url: 'https://download.quranicaudio.com/qdc/7/2.mp3', duration_ms: null },
+    ]);
+    await api.quranAudioAll(get(`/api/v1/quran/audio/all?reciter=${alafasyId}`, { token }));
+    expect(qf.calls.filter((c) => /\/chapter_recitations\/\d+$/.test(new URL(c.url).pathname)).length).toBe(1);
+    expect((await read(await api.quranAudioAll(get(`/api/v1/quran/audio/all?reciter=${unlinkedId}`, { token })))).status).toBe(404);
+    expect((await read(await api.quranAudioAll(get(`/api/v1/quran/audio/all?reciter=${alafasyId}`)))).status).toBe(401);
   });
 
   it('upstream failures become a localized 503 without leaking secrets or tokens', async () => {

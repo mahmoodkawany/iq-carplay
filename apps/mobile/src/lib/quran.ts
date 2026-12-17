@@ -19,6 +19,13 @@ export const catalogStore = createStore<CatalogState>({ data: null, loading: fal
 const K_CATALOG = 'iqc.quran.catalog.v1';
 const chapterMemory = new Map<string, QuranChapterText>();
 
+/** Offline copy only (background task / Android Auto), no network. */
+export async function loadCachedCatalog(): Promise<void> {
+  if (catalogStore.get().data) return;
+  const cached = await cacheGet<QuranCatalog>(K_CATALOG);
+  if (cached) catalogStore.set((s) => ({ ...s, data: cached }));
+}
+
 export async function loadCatalog(): Promise<void> {
   if (!catalogStore.get().data) {
     const cached = await cacheGet<QuranCatalog>(K_CATALOG);

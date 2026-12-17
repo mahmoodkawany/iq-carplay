@@ -60,6 +60,8 @@ export interface LicenseView {
   accessEndsAtMs: number | null;
   /** best estimate of the server's current time, ms */
   serverNowMs: number | null;
+  /** end of the signed offline licence (server ms) — the phone may not grant access beyond it */
+  offlineUntilMs: number | null;
   syncing: boolean;
   lastSyncAt: number | null;
   /** last server/network error code, for messages */
@@ -76,6 +78,7 @@ const INITIAL: LicenseView = {
   status: null,
   accessEndsAtMs: null,
   serverNowMs: null,
+  offlineUntilMs: null,
   syncing: false,
   lastSyncAt: null,
   lastError: null,
@@ -166,6 +169,7 @@ function evaluate(patch: Partial<LicenseView> = {}): void {
     status: claims?.st ?? entitlement?.status ?? null,
     accessEndsAtMs: endsSec !== null ? endsSec * 1000 : entitlement?.access_ends_at ? Date.parse(entitlement.access_ends_at) : null,
     serverNowMs,
+    offlineUntilMs: claims ? claims.exp * 1000 : null,
     signedOutReason: null,
     ...patch,
   });

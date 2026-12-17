@@ -295,6 +295,15 @@ export class QuranClient {
     if (!r.audio_file?.audio_url?.startsWith('https://')) throw new QuranError('upstream', 502, 'audio response without https url');
     return r.audio_file;
   }
+
+  /** Every surah of one reciter in a single call (used to prepare the Android Auto catalogue). */
+  async reciterAudioFiles(chapterReciterId: number): Promise<QuranChapterAudio[]> {
+    if (!Number.isInteger(chapterReciterId) || chapterReciterId < 1) throw new QuranError('bad_request', 400, 'invalid reciter id');
+    const r = await this.get<{ audio_files?: QuranChapterAudio[] }>(`/chapter_recitations/${chapterReciterId}`);
+    return (r.audio_files ?? []).filter(
+      (f) => Number.isInteger(f.chapter_id) && f.chapter_id >= 1 && f.chapter_id <= 114 && typeof f.audio_url === 'string' && f.audio_url.startsWith('https://'),
+    );
+  }
 }
 
 function assertResource(id: number) {

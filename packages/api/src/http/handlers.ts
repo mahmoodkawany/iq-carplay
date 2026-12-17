@@ -280,6 +280,7 @@ export function createApi(deps: ApiDeps) {
   const quranTranslation = new TtlCache<QuranResourceText[]>(240);
   const quranTafsir = new TtlCache<string>(1000);
   const quranAudioCache = new TtlCache<QuranChapterAudio>(2000);
+  const quranReciterAudioCache = new TtlCache<QuranChapterAudio[]>(100);
 
   async function quranClientNow(): Promise<QuranClient | null> {
     const q = deps.quran;
@@ -742,6 +743,26 @@ export function createApi(deps: ApiDeps) {
     },
 
     /** GET /api/v1/quran/audio?reciter={uuid}&chapter={1..114} — full-surah audio URL */
+    /** GET /api/v1/quran/audio/all?reciter={uuid} — all 114 surah URLs of one reciter (Android Auto catalogue). */
+    async quranAudioAll(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return withQuran(req, locale, async (q, settings) => {
+        const reciterId = new URL(req.url).searchParams.get('reciter') ?? settings.default_reciter_id ?? '';
+        const reciter = settings.reciters.find((r) => r.id === reciterId && r.external_id !== null);
+        if (!reciter) return apiError('not_found', locale);
+        const key = `${q.env}:audio-all:${reciter.external_id}`;
+        let files = quranReciterAudioCache.get(key);
+        if (!files) {
+          files = await q.reciterAudioFiles(reciter.external_id!);
+          quranReciterAudioCache.set(key, files, 6 * 3600);
+        }
+        const items = [...files]
+          .sort((a, b) => a.chapter_id - b.chapter_id)
+          .map((f) => ({ chapter: f.chapter_id, url: f.audio_url, duration_ms: f.duration ?? null }));
+        return json({ ok: true, reciter_id: reciter.id, items, allow_offline_cache: settings.allow_offline_cache }, 200, clientCache(3600));
+      });
+    },
+
     async quranAudio(req: Request): Promise<Response> {
       const locale = localeOf(req);
       return withQuran(req, locale, async (q, settings) => {

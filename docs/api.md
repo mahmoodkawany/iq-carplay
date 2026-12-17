@@ -76,6 +76,7 @@
 - `GET /quran/chapters/{1..114}?translation={id|default}` ← `{ chapter, translation, verses: [{key: "1:1", text, translation}] }`. النص بالرسم العثماني كما هو، والترجمة (مثل الكوردية) نصاً عادياً بلا HTML.
 - `GET /quran/tafsir?tafsir={id|default}&verse=2:255` ← `{ verse, tafsir: {id, name, author, language}, text }`.
 - `GET /quran/search?q=…` ← `{ surahs: [...], reciters: [...] }`. يبحث في اسم السورة بالعربية والكوردية والإنجليزية وبالرقم (يتجاهل التشكيل والهمزات والتاء المربوطة وكلمة «سورة» والفروق بين الحروف الكوردية والعربية)، وفي أسماء القرّاء المربوطين.
+- `GET /quran/audio/all?reciter={uuid}` ← `{ reciter_id, items: [{chapter, url, duration_ms}] }` كل سور القارئ في طلب واحد (روابط https فقط)، يستخدمه التطبيق لتجهيز Android Auto.
 - `GET /quran/audio?reciter={uuid}&chapter={1..114}` ← `{ url, format, size_bytes, duration_ms, allow_offline_cache }` لتلاوة السورة كاملة (Media3 / Android Auto).
 
 ### `GET /health`

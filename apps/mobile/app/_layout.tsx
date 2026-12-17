@@ -17,6 +17,7 @@ import { MiniPlayer } from '../src/components/MiniPlayer';
 import { useI18n } from '../src/i18n/use';
 import { registerBackgroundSync } from '../src/lib/background';
 import { bootLocal, refreshOnline } from '../src/lib/boot';
+import { startCarSync } from '../src/lib/car';
 import { licenseStore, reevaluate } from '../src/lib/license';
 import { useStore } from '../src/lib/store';
 import { usePalette } from '../src/theme';
@@ -73,6 +74,7 @@ export default function RootLayout() {
     if (!booted) return;
     void refreshOnline(true);
     void registerBackgroundSync();
+    const stopCarSync = startCarSync();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void refreshOnline();
     });
@@ -81,6 +83,7 @@ export default function RootLayout() {
     return () => {
       sub.remove();
       clearInterval(timer);
+      stopCarSync();
     };
   }, [booted]);
 

@@ -15,6 +15,8 @@ interface IqcDeviceNative {
   sign(alias: string, message: string): Promise<string>;
   deleteKey(alias: string): Promise<void>;
   isHardwareBacked(alias: string): boolean;
+  setCarCatalog(json: string): Promise<void>;
+  clearCarCatalog(): Promise<void>;
 }
 
 const native = requireOptionalNativeModule<IqcDeviceNative>('IqcDevice');
@@ -53,4 +55,13 @@ export async function deleteKey(alias: string): Promise<void> {
 
 export function isHardwareBacked(alias: string): boolean {
   return native ? native.isHardwareBacked(alias) : false;
+}
+
+/** Android Auto catalogue (no-op where the native module is absent, e.g. the web preview). */
+export async function setCarCatalog(json: string): Promise<void> {
+  if (native) await native.setCarCatalog(json);
+}
+
+export async function clearCarCatalog(): Promise<void> {
+  if (native) await native.clearCarCatalog();
 }

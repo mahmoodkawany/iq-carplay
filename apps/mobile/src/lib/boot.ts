@@ -1,3 +1,4 @@
+import { prefetchCarAudio } from './car';
 import { loadCachedContent, refreshContent } from './content';
 import { loadFavorites } from './favorites';
 import { loadInbox, refreshInbox } from './inbox';
@@ -27,4 +28,6 @@ export async function refreshOnline(force = false): Promise<void> {
   if (licenseStore.get().phase !== 'ready') return;
   await Promise.all([refreshContent({ maxAgeMs: force ? 0 : 5 * 60_000 }), refreshInbox({ alert: false })]);
   await scheduleExpiryReminders(licenseStore.get());
+  // Android Auto: keep the car catalogue (radio, Quran audio, TV audio) ready for use without the app open
+  void prefetchCarAudio();
 }

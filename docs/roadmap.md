@@ -13,7 +13,10 @@
 
 **الخدمة الخارجية الوحيدة ذات API هي Quran Foundation.** أُلغيت Firebase Cloud Messaging وGoogle Maps Platform وYouTube Data API (الترحيل 012).
 
-## المرحلة 5 — السيارة والنشر (التالية)
+## المرحلة 5 — السيارة والنشر (قيد العمل)
+
+**Android Auto (مكتوب):** خدمة Media3 `MediaLibraryService` بلغة Kotlin: الراديو، القرآن (مختارة/كل السور/القرّاء)، صوت القنوات، المفضلة، البحث الصوتي، قفل المحتوى المدفوع بنافذة الترخيص. المتبقي: البناء والتجربة على Desktop Head Unit وفي سيارة، ثم النشر على Google Play (Android Auto لا يعرض تطبيقات خارج Play إلا بتفعيل «مصادر غير معروفة» في إعدادات المطوّر).
+
 Media3 `MediaLibraryService` + `MediaSession` للصوت (القرآن والراديو) على Android Auto، و`automotive_app_desc.xml`، وConfig Plugins، والاختبار على DHU ومحاكي Automotive. الفيديو على الهاتف وعلى Android Automotive أثناء الوقوف فقط، دون تجاوز قيود تشتت السائق. ثم EAS Build (APK/AAB) ونشر لوحة التحكم.
 
 مستودع `Shopify/react-native-android-auto` مؤرشف، لذلك الخطة هي Android for Cars App Library + Kotlin مباشرة.
