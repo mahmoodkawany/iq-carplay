@@ -13,6 +13,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Button, Field, Input, Notice, Select, Textarea } from '@/components/ui/primitives';
 import { ActionDialog } from '@/components/admin/action-dialog';
 import { CopyButton } from '@/components/admin/copy-button';
+import { ActionError } from '@/components/admin/action-error';
 
 type Plan = { id: string; name_ar: string; is_trial: boolean; duration_days: number; is_renewable: boolean };
 
@@ -98,7 +99,7 @@ export function PeriodDialog({
         {kind === 'renewal' ? (
           <Notice tone="info">سجّل الدفعة من «تسجيل دفعة» حتى تظهر في التقارير المالية.</Notice>
         ) : null}
-        {error ? <Notice tone="error">{error}</Notice> : null}
+        {error ? <ActionError text={error} /> : null}
         <div className="flex justify-end">
           <Button type="submit" variant="primary" disabled={pending}>
             {kind === 'renewal' ? 'تجديد الاشتراك' : kind === 'extension' ? 'تمديد الاشتراك' : 'تعديل المدة'}
@@ -265,7 +266,7 @@ export function SubscriberCodeDialog({ subscriberId, plans, started }: { subscri
               </Select>
             </Field>
           ) : null}
-          {error ? <Notice tone="error">{error}</Notice> : null}
+          {error ? <ActionError text={error} /> : null}
           <div className="flex justify-end">
             <Button type="submit" variant="primary" disabled={pending}>
               توليد الكود
@@ -318,7 +319,7 @@ export function EditSubscriberDialog({
             <Textarea name="admin_notes" defaultValue={initial.admin_notes} />
           </Field>
         </div>
-        {error ? <Notice tone="error">{error}</Notice> : null}
+        {error ? <ActionError text={error} /> : null}
         <div className="flex justify-end"><Button type="submit" variant="primary">حفظ التعديلات</Button></div>
       </form>
     </Dialog>
@@ -379,7 +380,7 @@ export function PaymentDialog({ subscriberId, plans, path }: { subscriberId: str
           <Field label="رقم مرجعي" className="sm:col-span-2"><Input name="reference" dir="ltr" /></Field>
           <Field label="ملاحظات" className="sm:col-span-2"><Textarea name="notes" className="min-h-16" /></Field>
         </div>
-        {error ? <Notice tone="error">{error}</Notice> : null}
+        {error ? <ActionError text={error} /> : null}
         <div className="flex justify-end"><Button type="submit" variant="primary">تسجيل الدفعة</Button></div>
       </form>
     </Dialog>

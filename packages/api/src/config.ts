@@ -60,6 +60,15 @@ function versionedKeys(env: Env, name: string, exactBytes?: number): { version: 
   return keys;
 }
 
+/**
+ * Only the credential-encryption keys (admin panel needs these without the
+ * rest of the licensing config). Empty when IQC_MASTER_KEYS is not set.
+ */
+export function loadMasterKeys(env: Env = process.env): { version: number; key: Uint8Array<ArrayBuffer> }[] {
+  if (!env.IQC_MASTER_KEYS?.trim()) return [];
+  return versionedKeys(env, 'IQC_MASTER_KEYS', 32);
+}
+
 function pem(env: Env, name: string): string {
   return required(env, name).replace(/\\n/g, '\n');
 }

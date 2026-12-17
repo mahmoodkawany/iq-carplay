@@ -74,10 +74,11 @@ pnpm keys:generate
 ## 6.0 Quran Foundation
 
 1. من [Developer Console](https://api-docs.quran.foundation/request-access) احصل على Client ID و Client Secret. مفاتيح **prelive** للتجربة، ومفاتيح **production** للإطلاق.
-2. في Vercel أضف: `QURAN_FOUNDATION_CLIENT_ID`، `QURAN_FOUNDATION_CLIENT_SECRET` (Sensitive)، `QURAN_FOUNDATION_ENV=prelive` أو `production`. الصلاحيات الافتراضية `content.quran.read content.audio.read`، ويمكن تغييرها بـ `QURAN_FOUNDATION_SCOPES`.
-3. أعد النشر، ثم في لوحة التحكم: **إدارة API ← Quran Foundation ← اختبار الاتصال**.
+2. **من لوحة التحكم (الأسهل):** إدارة API ← أدخل Client ID و Client Secret واختر البيئة ← «حفظ المفاتيح» ← «اختبار الاتصال». يُشفَّر السر على الخادم بـ `IQC_MASTER_KEYS` (AES-256-GCM) قبل حفظه، ولا يُعرض مرة أخرى، ولا ترى قاعدة البيانات النص الأصلي. يتطلب إكمال إعداد الخادم (القسم 5) أولاً.
+   **أو من Vercel:** `QURAN_FOUNDATION_CLIENT_ID` و `QURAN_FOUNDATION_CLIENT_SECRET` و `QURAN_FOUNDATION_ENV`. متغيرات Vercel لها الأولوية على المحفوظ في اللوحة.
+   الصلاحيات المطلوبة افتراضياً `content.quran.read content.audio.read content.translations.read content.tafsirs.read`. إن لم تُمنح الترجمة والتفسير يعيد الخادم طلب الرمز بالنص والتلاوة فقط.
 4. **القراء والتلاوات ← الربط بـ Quran Foundation:** اربط كل قارئ بمعرّف «قارئ السور» المقابل، أو أضفه مباشرة. القارئ غير المربوط لا يظهر في التطبيق.
-5. **القرآن الكريم:** فعّل القسم واختر القارئ الافتراضي. فعّل «الحفظ دون إنترنت» فقط إذا كانت شروط Quran Foundation تسمح بذلك.
+5. **القرآن الكريم:** فعّل القسم واختر القارئ الافتراضي، وأضف من «الترجمات والتفاسير» الترجمة الكوردية وتفسيراً واجعلهما الافتراضيين. فعّل «الحفظ دون إنترنت» فقط إذا كانت شروط Quran Foundation تسمح بذلك.
 
 ## 6.1 المدراء الآخرون
 

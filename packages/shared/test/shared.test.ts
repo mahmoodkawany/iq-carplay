@@ -93,3 +93,32 @@ describe('contact helpers', () => {
     expect(whatsappLink('+964 750 000 0000', 'سلام')).toBe('https://wa.me/9647500000000?text=%D8%B3%D9%84%D8%A7%D9%85');
   });
 });
+
+describe('YouTube links without the Data API', () => {
+  it('derives kind and id from the common link shapes', async () => {
+    const { parseYouTubeUrl } = await import('../src/youtube');
+    expect(parseYouTubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10')).toEqual({ kind: 'video', id: 'dQw4w9WgXcQ' });
+    expect(parseYouTubeUrl('https://youtu.be/dQw4w9WgXcQ?si=abc')).toEqual({ kind: 'video', id: 'dQw4w9WgXcQ' });
+    expect(parseYouTubeUrl('https://m.youtube.com/shorts/dQw4w9WgXcQ')).toEqual({ kind: 'video', id: 'dQw4w9WgXcQ' });
+    expect(parseYouTubeUrl('https://www.youtube.com/live/dQw4w9WgXcQ')).toEqual({ kind: 'video', id: 'dQw4w9WgXcQ' });
+    expect(parseYouTubeUrl('https://www.youtube.com/playlist?list=PL590L5WQmH8fJ54F369BLDSqIwcs-TCfs')).toEqual({ kind: 'playlist', id: 'PL590L5WQmH8fJ54F369BLDSqIwcs-TCfs' });
+    expect(parseYouTubeUrl('https://www.youtube.com/@RudawTV')).toEqual({ kind: 'channel', id: '@RudawTV' });
+    expect(parseYouTubeUrl('https://www.youtube.com/channel/UC_x5XG1OV2P6uZZ5FSM9Ttw')).toEqual({ kind: 'channel', id: 'UC_x5XG1OV2P6uZZ5FSM9Ttw' });
+  });
+
+  it('rejects other hosts, http and malformed ids', async () => {
+    const { parseYouTubeUrl } = await import('../src/youtube');
+    for (const bad of ['http://www.youtube.com/watch?v=dQw4w9WgXcQ', 'https://evil.com/watch?v=dQw4w9WgXcQ', 'https://youtube.com.evil.com/@x',
+      'https://www.youtube.com/watch?v=short', 'javascript:alert(1)', 'not a url']) {
+      expect(parseYouTubeUrl(bad)).toBeNull();
+    }
+  });
+
+  it('builds the WebView page and thumbnail', async () => {
+    const { youtubeWebUrl, youtubeThumbnail, mapsLink } = await import('../src/youtube');
+    expect(youtubeWebUrl({ kind: 'video', id: 'dQw4w9WgXcQ' })).toBe('https://m.youtube.com/watch?v=dQw4w9WgXcQ');
+    expect(youtubeWebUrl({ kind: 'channel', id: '@RudawTV' })).toBe('https://m.youtube.com/@RudawTV');
+    expect(youtubeThumbnail({ kind: 'video', id: 'dQw4w9WgXcQ' })).toBe('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+    expect(mapsLink(35.46, 44.39, 'Kirkuk')).toBe('geo:35.46,44.39?q=35.46%2C44.39(Kirkuk)');
+  });
+});

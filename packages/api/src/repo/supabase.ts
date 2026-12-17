@@ -9,6 +9,8 @@ import {
   type LicensingRepository,
   type PublicSupportSettings,
   type QuranAppSettings,
+  type AppNotificationsResult,
+  type QuranResource,
   type RedeemParams,
   type RefreshParams,
   type SecuritySettings,
@@ -77,13 +79,8 @@ export class SupabaseLicensingRepository implements LicensingRepository {
     await this.rpc('logout_device_session', { p_session_id: sessionId });
   }
 
-  registerDeviceToken(sessionId: string, provider: 'expo' | 'fcm', token: string, locale: Locale) {
-    return this.rpc<{ ok: boolean; error?: string }>('register_device_token', {
-      p_session_id: sessionId,
-      p_provider: provider,
-      p_token: token,
-      p_locale: locale,
-    });
+  appNotifications(sessionId: string, limit: number): Promise<AppNotificationsResult> {
+    return this.rpc<AppNotificationsResult>('app_notifications', { p_session_id: sessionId, p_limit: limit });
   }
 
   async getSecuritySettings(): Promise<SecuritySettings> {
@@ -125,7 +122,7 @@ export class SupabaseLicensingRepository implements LicensingRepository {
   /** Cached for 60 s: admin changes reach the app within a minute. */
   async getQuranSettings(): Promise<QuranAppSettings> {
     if (this.quranCache && Date.now() - this.quranCache.at < 60_000) return this.quranCache.value;
-    const [settings, reciters] = await Promise.all([
+    const [settings, reciters, resources] = await Promise.all([
       this.service
         .from('quran_settings')
         .select('is_enabled, default_reciter_id, featured_surahs, cache_ttl_seconds, allow_offline_cache')
@@ -136,7 +133,14 @@ export class SupabaseLicensingRepository implements LicensingRepository {
         .eq('is_enabled', true)
         .order('sort_order')
         .order('name_ar'),
+      this.service
+        .from('quran_resources')
+        .select('id, kind, external_id, name, author_name, language, is_default')
+        .eq('is_enabled', true)
+        .order('sort_order')
+        .order('name'),
     ]);
+    if (resources.error) throw new Error(`quran_resources: ${resources.error.message}`);
     if (settings.error) throw new Error(`quran_settings: ${settings.error.message}`);
     if (reciters.error) throw new Error(`quran_reciters: ${reciters.error.message}`);
     const q = settings.data;
@@ -147,6 +151,7 @@ export class SupabaseLicensingRepository implements LicensingRepository {
       cache_ttl_seconds: q?.cache_ttl_seconds ?? 86400,
       allow_offline_cache: q?.allow_offline_cache ?? false,
       reciters: (reciters.data ?? []) as QuranAppSettings['reciters'],
+      resources: (resources.data ?? []) as QuranResource[],
     };
     this.quranCache = { value, at: Date.now() };
     return value;

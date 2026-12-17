@@ -7,9 +7,9 @@ import { createSupabaseServer, createSupabaseService } from '../supabase/server'
 import { dbError, type ActionResult } from './result';
 
 // ---------------------------------------------------------------------------
-// Notifications (drafts / scheduled). Sending to devices is done by the sender
-// worker (Phase 4) with the service role; admins can only create, schedule,
-// cancel and delete drafts — RLS enforces the allowed statuses.
+// Notifications: an in-app inbox (no push provider). Published = status
+// 'scheduled' with a time that has passed; the app pulls it and shows a local
+// notification. RLS limits admins to draft / scheduled / cancelled.
 // ---------------------------------------------------------------------------
 export interface NotificationInput {
   title: string;
@@ -20,6 +20,8 @@ export interface NotificationInput {
   audience: 'all' | 'subscriber' | 'status_segment';
   target_ref_no?: number | null;
   target_statuses?: string[] | null;
+  /** now = publish immediately, schedule = at scheduled_at, draft = not visible */
+  mode: 'now' | 'schedule' | 'draft';
   scheduled_at?: string | null;
 }
 
@@ -44,9 +46,11 @@ export async function createNotification(input: NotificationInput): Promise<Acti
   }
 
   let scheduled_at: string | null = null;
-  if (input.scheduled_at) {
-    const d = new Date(input.scheduled_at);
-    if (Number.isNaN(d.getTime())) return { ok: false, error: 'وقت الجدولة غير صالح.' };
+  if (input.mode === 'now') {
+    scheduled_at = new Date().toISOString();
+  } else if (input.mode === 'schedule') {
+    const d = new Date(input.scheduled_at ?? '');
+    if (Number.isNaN(d.getTime())) return { ok: false, error: 'اختر وقت النشر.' };
     if (d.getTime() < Date.now() + 60_000) return { ok: false, error: 'وقت الجدولة يجب أن يكون في المستقبل.' };
     scheduled_at = d.toISOString();
   }
@@ -66,16 +70,16 @@ export async function createNotification(input: NotificationInput): Promise<Acti
   });
   if (error) return { ok: false, error: dbError(error) };
   revalidatePath('/admin/notifications');
-  return { ok: true, message: scheduled_at ? 'جُدول الإشعار' : 'حُفظت المسودة' };
+  return { ok: true, message: input.mode === 'now' ? 'نُشر الإشعار' : input.mode === 'schedule' ? 'جُدول الإشعار' : 'حُفظت المسودة' };
 }
 
 export async function cancelNotification(id: string): Promise<ActionResult> {
   const supabase = await createSupabaseServer();
   const { data, error } = await supabase.from('notifications').update({ status: 'cancelled' }).eq('id', id).select('id');
   if (error) return { ok: false, error: dbError(error) };
-  if (!data?.length) return { ok: false, error: 'لا يمكن إلغاء هذا الإشعار (أُرسل أو ليست لديك صلاحية).' };
+  if (!data?.length) return { ok: false, error: 'لا يمكن سحب هذا الإشعار (ليست لديك صلاحية).' };
   revalidatePath('/admin/notifications');
-  return { ok: true, message: 'أُلغي الإشعار' };
+  return { ok: true, message: 'سُحب الإشعار' };
 }
 
 export async function deleteNotification(id: string): Promise<ActionResult> {

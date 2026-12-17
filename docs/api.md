@@ -51,9 +51,10 @@
 نفس جسم `/activate` (كود تجديد أو مدفوع). `device.id_hash` يجب أن يطابق الجهاز صاحب الرمز.
 
 ### `POST /auth/logout` — Bearer
-### `POST /push-token` — Bearer
+### `GET /notifications?limit=30` — Bearer
+صندوق الإشعارات داخل التطبيق (لا Firebase ولا Push). يعيد ما نُشر لهذا المشترك خلال آخر 60 يوماً: للجميع، أو لحالة اشتراكه، أو له وحده. يسحبه التطبيق عند الفتح وبفحص دوري، ويعرض الجديد كإشعار محلي. تذكيرات الانتهاء يجدولها التطبيق أيضاً محلياً من `ends_at`.
 ```json
-{ "provider": "expo | fcm", "token": "ExponentPushToken[...]", "locale": "ar" }
+{ "ok": true, "items": [{ "id": "…", "title": "…", "body": "…", "image_url": null, "link_url": "iqcarplay://subscription", "category": "expiry", "published_at": "…" }], "server_time": "…" }
 ```
 
 ### `GET /support` (عام، وBearer اختياري)
@@ -63,8 +64,10 @@
 
 المفاتيح على الخادم فقط. النص يُمرَّر كما هو دون تعديل أو تخزين دائم. يعيد `503 service_unavailable` إذا كان قسم القرآن معطلاً من لوحة التحكم أو المفاتيح غير مضبوطة أو Quran Foundation لا يستجيب.
 
-- `GET /quran` ← `{ chapters: [{number, name_ar, name_en, verses, place}], featured, reciters: [{id, name_ar, name_en, style}], default_reciter_id, allow_offline_cache }`. لا يظهر إلا القرّاء المربوطون بمعرّف Quran Foundation.
-- `GET /quran/chapters/{1..114}` ← `{ chapter, verses: [{key: "1:1", text}] }` (الرسم العثماني).
+- `GET /quran` ← `{ chapters: [{number, name_ar, name_en, name_ku, verses, place}], featured, reciters, default_reciter_id, translations: [{id, name, author, language, is_default}], tafsirs: […], allow_offline_cache }`. لا يظهر إلا القرّاء المربوطون والترجمات والتفاسير المفعّلة من لوحة التحكم.
+- `GET /quran/chapters/{1..114}?translation={id|default}` ← `{ chapter, translation, verses: [{key: "1:1", text, translation}] }`. النص بالرسم العثماني كما هو، والترجمة (مثل الكوردية) نصاً عادياً بلا HTML.
+- `GET /quran/tafsir?tafsir={id|default}&verse=2:255` ← `{ verse, tafsir: {id, name, author, language}, text }`.
+- `GET /quran/search?q=…` ← `{ surahs: [...], reciters: [...] }`. يبحث في اسم السورة بالعربية والكوردية والإنجليزية وبالرقم (يتجاهل التشكيل والهمزات والتاء المربوطة وكلمة «سورة» والفروق بين الحروف الكوردية والعربية)، وفي أسماء القرّاء المربوطين.
 - `GET /quran/audio?reciter={uuid}&chapter={1..114}` ← `{ url, format, size_bytes, duration_ms, allow_offline_cache }` لتلاوة السورة كاملة (Media3 / Android Auto).
 
 ### `GET /health`

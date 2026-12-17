@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApi } from '../src/http/handlers';
 import { loadQuranConfig, QuranClient, QuranError, type QuranConfig } from '../src/quran/client';
+import { QuranProvider, resolveQuranSetup, type StoredQuranCredentials } from '../src/quran/provider';
+import { htmlToText, normalizeSearch } from '../src/quran/text';
+import { credentialAad, encryptSecret, secretHint } from '../src/crypto/vault';
 import { activate, createContext, generateCodes, get, read, TestDevice, type TestContext } from './support/context';
 
 // ---------------------------------------------------------------------------
@@ -11,6 +14,8 @@ const FATIHA_1 = 'بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَ�
 
 interface FakeOptions {
   tokenError?: string;
+  /** reject token requests whose scope contains this word */
+  rejectScope?: string;
   contentStatus?: number[]; // statuses to return before succeeding
   audioUrl?: string;
 }
@@ -27,6 +32,7 @@ function fakeQf(opts: FakeOptions = {}) {
 
     if (url === 'https://prelive-oauth2.quran.foundation/oauth2/token') {
       if (opts.tokenError) return res(400, { error: opts.tokenError });
+      if (opts.rejectScope && String(init?.body).includes(opts.rejectScope)) return res(400, { error: 'invalid_scope' });
       tokens++;
       return res(200, { access_token: `tok-${tokens}`, token_type: 'bearer', expires_in: 3600, scope: 'content.quran.read content.audio.read' });
     }
@@ -36,12 +42,24 @@ function fakeQf(opts: FakeOptions = {}) {
     if (next) return res(next, {});
     const u = new URL(url);
     if (u.pathname.endsWith('/chapters')) {
+      const ku = u.searchParams.get('language') === 'ku';
+      const tn = (name: string) => (ku ? { name, language_name: 'kurdish' } : { name: 'x', language_name: 'arabic' });
       return res(200, {
         chapters: [
-          { id: 1, name_arabic: 'الفاتحة', name_simple: 'Al-Fatihah', verses_count: 7, revelation_place: 'makkah' },
-          { id: 2, name_arabic: 'البقرة', name_simple: 'Al-Baqarah', verses_count: 286, revelation_place: 'madinah' },
+          { id: 1, name_arabic: 'الفاتحة', name_simple: 'Al-Fatihah', verses_count: 7, revelation_place: 'makkah', translated_name: tn('فاتیحە') },
+          { id: 2, name_arabic: 'البقرة', name_simple: 'Al-Baqarah', verses_count: 286, revelation_place: 'madinah', translated_name: tn('بەقەرە') },
+          { id: 36, name_arabic: 'يس', name_simple: 'Ya-Sin', verses_count: 83, revelation_place: 'makkah', translated_name: tn('یاسین') },
         ],
       });
+    }
+    const tr = /\/quran\/translations\/(\d+)$/.exec(u.pathname);
+    if (tr) {
+      const ch = u.searchParams.get('chapter_number');
+      return res(200, { translations: [{ resource_id: Number(tr[1]), verse_key: `${ch}:1`, text: '<p>بە ناوی خوای بەخشندەی میهرەبان<sup foot_note=77>1</sup></p>' }], meta: {} });
+    }
+    const tf = /\/quran\/tafsirs\/(\d+)$/.exec(u.pathname);
+    if (tf) {
+      return res(200, { tafsirs: [{ resource_id: Number(tf[1]), verse_key: u.searchParams.get('verse_key'), text: '<h2>تفسير</h2><p>معنى &quot;الآية&quot;</p>' }] });
     }
     if (u.pathname.endsWith('/quran/verses/uthmani')) {
       return res(200, { verses: [{ id: 1, verse_key: `${u.searchParams.get('chapter_number')}:1`, text_uthmani: FATIHA_1 }] });
@@ -64,7 +82,7 @@ describe('Quran Foundation client', () => {
     const qf = fakeQf();
     const client = new QuranClient(CFG, { fetch: qf.fetchFn, sleep: noSleep });
     const chapters = await client.chapters();
-    expect(chapters).toHaveLength(2);
+    expect(chapters).toHaveLength(3);
 
     const tokenCall = qf.calls[0]!;
     expect(tokenCall.headers.authorization).toBe(`Basic ${btoa('client-123:secret-xyz')}`);
@@ -94,7 +112,7 @@ describe('Quran Foundation client', () => {
   it('on 401 drops the token and retries once; a second 401 fails', async () => {
     const ok = fakeQf({ contentStatus: [401] });
     const c1 = new QuranClient(CFG, { fetch: ok.fetchFn, sleep: noSleep });
-    expect(await c1.chapters()).toHaveLength(2);
+    expect(await c1.chapters()).toHaveLength(3);
     expect(ok.tokenCount()).toBe(2);
 
     const bad = fakeQf({ contentStatus: [401, 401] });
@@ -104,7 +122,7 @@ describe('Quran Foundation client', () => {
 
   it('retries 429/5xx with a bounded number of attempts', async () => {
     const flaky = fakeQf({ contentStatus: [503, 429] });
-    expect(await new QuranClient(CFG, { fetch: flaky.fetchFn, sleep: noSleep }).chapters()).toHaveLength(2);
+    expect(await new QuranClient(CFG, { fetch: flaky.fetchFn, sleep: noSleep }).chapters()).toHaveLength(3);
 
     const down = fakeQf({ contentStatus: [500, 500, 500, 500] });
     await expect(new QuranClient(CFG, { fetch: down.fetchFn, sleep: noSleep }).chapters()).rejects.toMatchObject({ code: 'upstream' });
@@ -132,10 +150,87 @@ describe('Quran Foundation client', () => {
     expect(loadQuranConfig({})).toBeNull();
     expect(loadQuranConfig({ QURAN_FOUNDATION_CLIENT_ID: 'a' })).toBeNull();
     const c = loadQuranConfig({ QURAN_FOUNDATION_CLIENT_ID: ' a ', QURAN_FOUNDATION_CLIENT_SECRET: 'b' })!;
-    expect(c).toMatchObject({ clientId: 'a', env: 'prelive', scopes: ['content.quran.read', 'content.audio.read'] });
+    expect(c).toMatchObject({ clientId: 'a', env: 'prelive', scopes: ['content.quran.read', 'content.audio.read', 'content.translations.read', 'content.tafsirs.read'] });
     expect(loadQuranConfig({ QURAN_FOUNDATION_CLIENT_ID: 'a', QURAN_FOUNDATION_CLIENT_SECRET: 'b', QURAN_FOUNDATION_ENV: 'production', QURAN_FOUNDATION_SCOPES: 'content' })!)
       .toMatchObject({ env: 'production', scopes: ['content'] });
     expect(() => loadQuranConfig({ QURAN_FOUNDATION_CLIENT_ID: 'a', QURAN_FOUNDATION_CLIENT_SECRET: 'b', QURAN_FOUNDATION_ENV: 'staging' })).toThrow();
+  });
+});
+
+describe('Quran text helpers', () => {
+  it('turns translation/tafsir HTML into plain text and drops footnote markers', () => {
+    expect(htmlToText('<p>الحمد لله<sup foot_note=9>1</sup></p><p>رب &amp; العالمين</p>')).toBe('الحمد لله\nرب & العالمين');
+    expect(htmlToText('<script>alert(1)</script>نص')).toBe('نص');
+  });
+
+  it('normalizes Arabic and Kurdish spellings for search', () => {
+    expect(normalizeSearch('سورة الفاتحة')).toBe(normalizeSearch('الفاتحه'));
+    expect(normalizeSearch('يَسٓ')).toBe('يس');
+    expect(normalizeSearch('یاسین')).toBe(normalizeSearch('ياسين'));
+    expect(normalizeSearch('٣٦')).toBe('36');
+    expect(normalizeSearch('Al-Baqarah')).toBe('albaqarah');
+  });
+});
+
+describe('Quran Foundation keys entered in the admin panel', () => {
+  const master = [{ version: 1, key: crypto.getRandomValues(new Uint8Array(32)) }];
+  async function stored(environment: 'production' | 'development' = 'development'): Promise<StoredQuranCredentials> {
+    const integration_id = '0d6f6a8e-1111-4c0e-9e0e-000000000001';
+    const enc = async (kind: string, value: string) => {
+      const e = await encryptSecret(master, value, credentialAad(integration_id, kind));
+      return { ciphertext: e.ciphertext, iv: e.iv, key_version: e.keyVersion, hint: secretHint(value) };
+    };
+    return {
+      integration_id,
+      environment,
+      scopes: null,
+      enabled: true,
+      credentials: { client_id: await enc('client_id', 'panel-client'), client_secret: await enc('client_secret', 'panel-secret') },
+    };
+  }
+
+  it('decrypts panel-entered keys; env vars take precedence', async () => {
+    const s = await stored();
+    const fromPanel = await resolveQuranSetup({ env: {}, masterKeys: master, loadStored: async () => s });
+    expect(fromPanel).toMatchObject({ state: 'ready', source: 'panel', config: { clientId: 'panel-client', clientSecret: 'panel-secret', env: 'prelive' } });
+    if (fromPanel.state === 'ready') expect(fromPanel.config.scopes).toContain('content.tafsirs.read');
+
+    const fromEnv = await resolveQuranSetup({
+      env: { QURAN_FOUNDATION_CLIENT_ID: 'env-client', QURAN_FOUNDATION_CLIENT_SECRET: 'env-secret' },
+      masterKeys: master,
+      loadStored: async () => s,
+    });
+    expect(fromEnv).toMatchObject({ state: 'ready', source: 'env', config: { clientId: 'env-client' } });
+  });
+
+  it('needs IQC_MASTER_KEYS, and a wrong key fails closed without leaking anything', async () => {
+    const s = await stored('production');
+    expect(await resolveQuranSetup({ env: {}, masterKeys: [], loadStored: async () => s })).toEqual({ state: 'needs_master_key' });
+    const wrong = [{ version: 1, key: crypto.getRandomValues(new Uint8Array(32)) }];
+    const r = await resolveQuranSetup({ env: {}, masterKeys: wrong, loadStored: async () => s });
+    expect(r.state).toBe('invalid');
+    expect(JSON.stringify(r)).not.toMatch(/panel-secret|panel-client/);
+    expect(await resolveQuranSetup({ env: {}, masterKeys: master, loadStored: async () => null })).toEqual({ state: 'off' });
+  });
+
+  it('provider keeps one client (and token) until the keys change', async () => {
+    let s = await stored();
+    let t = 0;
+    const provider = new QuranProvider(() => resolveQuranSetup({ env: {}, masterKeys: master, loadStored: async () => s }), 1000, () => t);
+    const a = await provider.get();
+    expect(await provider.get()).toBe(a);
+    s = { ...s, environment: 'production' };
+    t = 5000;
+    const b = await provider.get();
+    expect(b).not.toBe(a);
+    expect(b!.env).toBe('production');
+  });
+
+  it('falls back to text+audio scopes when translations/tafsir are not granted', async () => {
+    const qf = fakeQf({ rejectScope: 'content.translations.read' });
+    const client = new QuranClient({ ...CFG, scopes: ['content.quran.read', 'content.audio.read', 'content.translations.read', 'content.tafsirs.read'] }, { fetch: qf.fetchFn, sleep: noSleep });
+    expect(await client.chapters()).toHaveLength(3);
+    expect(client.grantedScopes).toEqual(['content.quran.read', 'content.audio.read']);
   });
 });
 
@@ -147,6 +242,8 @@ describe('Quran endpoints', () => {
   let token: string;
   let alafasyId: string;
   let unlinkedId: string;
+  let kurdishId: string;
+  let tafsirId: string;
   const logs: string[] = [];
 
   function apiWith(quran: QuranClient | null) {
@@ -169,9 +266,20 @@ describe('Quran endpoints', () => {
     alafasyId = rows.find((r) => r.name_en === 'Mishary Rashid Alafasy')!.id;
     unlinkedId = rows.find((r) => r.name_en === 'Fares Abbad')!.id;
     await ctx.sql(`update public.quran_reciters set external_id = 7 where id = $1`, [alafasyId]);
+    const [k] = await ctx.sql<{ id: string }>(
+      `insert into public.quran_resources (kind, external_id, name, author_name, language, is_default)
+       values ('translation', 81, 'Kurdish (Sorani)', 'Muhammad Saleh Bamoki', 'kurdish', true) returning id`,
+    );
+    kurdishId = k!.id;
+    const [t] = await ctx.sql<{ id: string }>(
+      `insert into public.quran_resources (kind, external_id, name, language, is_default) values ('tafsir', 16, 'التفسير الميسر', 'arabic', true) returning id`,
+    );
+    tafsirId = t!.id;
+    await ctx.sql(`insert into public.quran_resources (kind, external_id, name, language, is_enabled) values ('tafsir', 14, 'Disabled', 'arabic', false)`);
   });
   afterAll(async () => {
     await ctx.sql(`update public.quran_reciters set external_id = null`);
+    await ctx.sql(`delete from public.quran_resources`);
     await ctx.sql(`update public.quran_settings set is_enabled = true`);
     await ctx.close();
   });
@@ -190,7 +298,9 @@ describe('Quran endpoints', () => {
     expect(res.headers.get('cache-control')).toMatch(/^private/);
     const { status, body } = await read(res);
     expect(status).toBe(200);
-    expect(body.chapters[0]).toEqual({ number: 1, name_ar: 'الفاتحة', name_en: 'Al-Fatihah', verses: 7, place: 'makkah' });
+    expect(body.chapters[0]).toEqual({ number: 1, name_ar: 'الفاتحة', name_en: 'Al-Fatihah', name_ku: 'فاتیحە', verses: 7, place: 'makkah' });
+    expect(body.translations).toEqual([{ id: kurdishId, name: 'Kurdish (Sorani)', author: 'Muhammad Saleh Bamoki', language: 'kurdish', is_default: true }]);
+    expect(body.tafsirs.map((t: { name: string }) => t.name)).toEqual(['التفسير الميسر']);
     expect(body.featured).toEqual([1, 18, 36, 55, 67]);
     expect(body.reciters.map((r: { id: string }) => r.id)).toEqual([alafasyId]);
     expect(body.default_reciter_id).toBe(alafasyId);
@@ -204,6 +314,38 @@ describe('Quran endpoints', () => {
     for (const bad of ['0', '115', 'abc']) {
       expect((await read(await api.quranChapter(get(`/api/v1/quran/chapters/${bad}`, { token })))).status).toBe(400);
     }
+  });
+
+  it('adds the chosen translation (Kurdish) as plain text next to the unchanged Quran text', async () => {
+    const api = apiWith(new QuranClient(CFG, { fetch: fakeQf().fetchFn }));
+    const { status, body } = await read(await api.quranChapter(get('/api/v1/quran/chapters/1?translation=default', { token })));
+    expect(status).toBe(200);
+    expect(body.translation).toEqual({ id: kurdishId, name: 'Kurdish (Sorani)', language: 'kurdish' });
+    expect(body.verses[0]).toEqual({ key: '1:1', text: FATIHA_1, translation: 'بە ناوی خوای بەخشندەی میهرەبان' });
+    expect((await read(await api.quranChapter(get(`/api/v1/quran/chapters/1?translation=${alafasyId}`, { token })))).status).toBe(404);
+  });
+
+  it('tafsir of one ayah, only from enabled tafsirs, with verse validation', async () => {
+    const api = apiWith(new QuranClient(CFG, { fetch: fakeQf().fetchFn }));
+    const { status, body } = await read(await api.quranTafsir(get(`/api/v1/quran/tafsir?tafsir=${tafsirId}&verse=2:255`, { token })));
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ verse: '2:255', tafsir: { name: 'التفسير الميسر' }, text: 'تفسير\nمعنى "الآية"' });
+    expect((await read(await api.quranTafsir(get('/api/v1/quran/tafsir?verse=2:255', { token })))).status).toBe(200); // default
+    expect((await read(await api.quranTafsir(get('/api/v1/quran/tafsir?verse=115:1', { token })))).status).toBe(400);
+    expect((await read(await api.quranTafsir(get('/api/v1/quran/tafsir?verse=1:x', { token })))).status).toBe(400);
+  });
+
+  it('search finds surahs by Arabic/Kurdish/English name or number, and linked reciters', async () => {
+    const api = apiWith(new QuranClient(CFG, { fetch: fakeQf().fetchFn }));
+    const find = async (q: string) => (await read(await api.quranSearch(get(`/api/v1/quran/search?q=${encodeURIComponent(q)}`, { token })))).body;
+    expect((await find('سورة الفاتحه')).surahs.map((s: { number: number }) => s.number)).toEqual([1]);
+    expect((await find('یاسین')).surahs.map((s: { number: number }) => s.number)).toEqual([36]);
+    expect((await find('baqara')).surahs.map((s: { number: number }) => s.number)).toEqual([2]);
+    expect((await find('٣٦')).surahs.map((s: { number: number }) => s.number)).toEqual([36]);
+    const r = await find('العفاسي');
+    expect(r.reciters.map((x: { id: string }) => x.id)).toEqual([alafasyId]);
+    expect((await find('فارس')).reciters).toEqual([]); // not linked → not offered
+    expect((await read(await api.quranSearch(get('/api/v1/quran/search?q=%20', { token })))).status).toBe(400);
   });
 
   it('audio: linked reciter gets an https URL; an unlinked reciter is 404; cached per reciter+surah', async () => {

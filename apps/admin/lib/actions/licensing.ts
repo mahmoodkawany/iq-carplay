@@ -7,7 +7,7 @@ import { createSupabaseServer } from '../supabase/server';
 import { dbError, type ActionResult } from './result';
 
 const NOT_CONFIGURED =
-  'مفاتيح الخادم غير مضبوطة بعد (IQC_* و SUPABASE_SECRET_KEY في Vercel). راجع «إعدادات النظام».';
+  'إعداد الخادم لم يكتمل بعد، لذلك لا يمكن توليد الأكواد أو تفعيلها. يلزم لصق مفاتيح الخادم في Vercel مرة واحدة، والخطوات كاملة في «إعدادات النظام».';
 
 /** Calls a licensing API handler in-process with the admin's own session token. */
 async function callApi(

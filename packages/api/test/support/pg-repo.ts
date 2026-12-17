@@ -9,6 +9,7 @@ import {
   type LicensingRepository,
   type PublicSupportSettings,
   type QuranAppSettings,
+  type AppNotificationsResult,
   type RedeemParams,
   type RefreshParams,
   type SecuritySettings,
@@ -91,11 +92,8 @@ export class PgLicensingRepository implements LicensingRepository {
     await this.service(`select public.logout_device_session($1) as result`, [sessionId]);
   }
 
-  registerDeviceToken(sessionId: string, provider: 'expo' | 'fcm', token: string, locale: Locale) {
-    return this.service<{ ok: boolean; error?: string }>(
-      `select public.register_device_token($1, $2, $3, $4) as result`,
-      [sessionId, provider, token, locale],
-    );
+  appNotifications(sessionId: string, limit: number): Promise<AppNotificationsResult> {
+    return this.service(`select public.app_notifications($1, $2) as result`, [sessionId, limit]);
   }
 
   getSecuritySettings(): Promise<SecuritySettings> {
@@ -127,7 +125,12 @@ export class PgLicensingRepository implements LicensingRepository {
          'reciters', coalesce((
            select jsonb_agg(jsonb_build_object('id', r.id, 'external_id', r.external_id, 'name_ar', r.name_ar,
                                                'name_en', r.name_en, 'style', r.style) order by r.sort_order, r.name_ar)
-             from public.quran_reciters r where r.is_enabled), '[]'::jsonb)
+             from public.quran_reciters r where r.is_enabled), '[]'::jsonb),
+         'resources', coalesce((
+           select jsonb_agg(jsonb_build_object('id', x.id, 'kind', x.kind, 'external_id', x.external_id, 'name', x.name,
+                                               'author_name', x.author_name, 'language', x.language, 'is_default', x.is_default)
+                            order by x.sort_order, x.name)
+             from public.quran_resources x where x.is_enabled), '[]'::jsonb)
        ) as result
   from (select 1) one left join public.quran_settings q on true`,
     );

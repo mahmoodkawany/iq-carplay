@@ -169,9 +169,10 @@ try {
     assert.equal(r.body.trim().split('\r\n').length, 11);
   });
 
-  await step('push token registration', async () => {
-    const r = await call('POST', '/api/v1/push-token', { provider: 'expo', token: 'ExponentPushToken[e2e-' + randomUUID() + ']' }, refreshed.body.access_token);
+  await step('in-app notification inbox', async () => {
+    const r = await call('GET', '/api/v1/notifications', null, refreshed.body.access_token);
     assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.ok(Array.isArray(r.body.items));
   });
 
   await step('logout -> licence endpoint returns 401', async () => {

@@ -208,16 +208,16 @@ export const RESOURCES: Record<string, ResourceDef> = {
   youtube: {
     key: 'youtube', table: 'youtube_links', path: '/admin/youtube',
     title: 'YouTube', singular: 'رابط',
-    description: 'روابط فيديوهات وقنوات وقوائم تشغيل تُفتح في تطبيق YouTube الرسمي أو المشغّل الرسمي المضمّن. لا يتم استخراج روابط الفيديو.',
+    description: 'روابط فيديوهات وقنوات وقوائم تشغيل تُفتح داخل التطبيق في WebView (صفحة YouTube نفسها)، بدون YouTube Data API وبدون استخراج روابط الفيديو. الصق الرابط فقط: النوع والمعرّف والصورة تُستخرج تلقائياً.',
     readPerm: 'content.read', writePerm: 'content.write',
     order: [{ column: 'sort_order', ascending: true }],
     search: ['title', 'youtube_id'],
     fields: [
       { name: 'title', label: 'العنوان', type: 'text', required: true },
-      { name: 'kind', label: 'النوع', type: 'select', required: true, defaultValue: 'video', options: [{ value: 'video', label: 'فيديو' }, { value: 'channel', label: 'قناة' }, { value: 'playlist', label: 'قائمة تشغيل' }] },
-      { name: 'url', label: 'الرابط', type: 'url', required: true, ltr: true, wide: true, httpsOnly: true },
-      { name: 'youtube_id', label: 'معرّف YouTube', type: 'text', required: true, ltr: true, help: 'معرّف الفيديو أو القناة (@name) أو القائمة' },
-      { name: 'thumbnail_url', label: 'رابط الصورة المصغرة', type: 'url', httpsOnly: true, ltr: true },
+      { name: 'url', label: 'رابط YouTube', type: 'url', required: true, ltr: true, wide: true, httpsOnly: true, help: 'رابط فيديو أو قناة (@name) أو قائمة تشغيل' },
+      { name: 'kind', label: 'النوع', type: 'select', defaultValue: 'video', options: [{ value: 'video', label: 'فيديو' }, { value: 'channel', label: 'قناة' }, { value: 'playlist', label: 'قائمة تشغيل' }], help: 'يُحدَّد تلقائياً من الرابط' },
+      { name: 'youtube_id', label: 'معرّف YouTube', type: 'text', ltr: true, help: 'يُستخرج تلقائياً من الرابط' },
+      { name: 'thumbnail_url', label: 'رابط الصورة المصغرة', type: 'url', httpsOnly: true, ltr: true, help: 'فارغ = صورة الفيديو من YouTube' },
       { name: 'category', label: 'التصنيف', type: 'text' },
       { name: 'description', label: 'الوصف', type: 'textarea', wide: true },
       sortOrder, enabled, premium,
@@ -279,7 +279,7 @@ export const RESOURCES: Record<string, ResourceDef> = {
   quran: {
     key: 'quran', table: 'quran_settings', path: '/admin/quran', singleton: true, pk: 'id',
     title: 'القرآن الكريم', singular: 'إعدادات',
-    description: 'النص والتلاوات من Quran Foundation API عبر الخادم فقط. لا يمكن تعديل النص القرآني من هنا.',
+    description: 'النص والتلاوات والترجمة والتفسير من Quran Foundation عبر الخادم فقط. في التطبيق: بحث عن السورة (بالعربية أو الكوردية أو الرقم) وعن القارئ. لا يمكن تعديل النص القرآني من هنا.',
     readPerm: 'content.read', writePerm: 'content.write',
     order: [],
     fields: [
@@ -288,7 +288,6 @@ export const RESOURCES: Record<string, ResourceDef> = {
       { name: 'featured_surahs', label: 'السور المميزة', type: 'number_tags', ltr: true, help: 'أرقام السور مفصولة بفواصل (1 إلى 114)' },
       { name: 'cache_ttl_seconds', label: 'مدة التخزين المؤقت (ثوانٍ)', type: 'number' },
       { name: 'allow_offline_cache', label: 'السماح بالحفظ للاستماع دون إنترنت', type: 'boolean', help: 'فعّله فقط إذا كانت شروط المصدر تسمح بذلك' },
-      { name: 'api_integration_id', label: 'خدمة API', type: 'select', nullableSelect: true, optionsFrom: { table: 'api_integrations', value: 'id', label: 'name' } },
     ],
     columns: [],
   },
@@ -321,7 +320,7 @@ export const RESOURCES: Record<string, ResourceDef> = {
   maps: {
     key: 'maps', table: 'map_locations', path: '/admin/maps',
     title: 'الخرائط', singular: 'وجهة',
-    description: 'وجهات مقترحة تُفتح في Google Maps. الخرائط متاحة دائماً حتى بعد انتهاء الاشتراك.',
+    description: 'وجهات مقترحة تُفتح في تطبيق الخرائط المثبّت على الهاتف للملاحة (بدون Google Maps API). الخرائط متاحة دائماً حتى بعد انتهاء الاشتراك.',
     readPerm: 'content.read', writePerm: 'content.write',
     order: [{ column: 'sort_order', ascending: true }],
     search: ['name', 'address'],

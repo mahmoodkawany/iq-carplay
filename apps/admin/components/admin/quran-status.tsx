@@ -1,45 +1,98 @@
-import { quranSetup } from '@/lib/quran';
+import Link from 'next/link';
+import { can, type AdminContext } from '@/lib/auth';
+import { fmtDateTime } from '@/lib/format';
+import { loadStoredQuran, masterKeysState, quranSetup } from '@/lib/quran';
+import { createSupabaseServer } from '@/lib/supabase/server';
 import { Code, Lamp, Notice, Panel } from '@/components/ui/primitives';
 import { QuranTestButton } from './quran-test-button';
+import { QuranCredentialsForm } from './quran-credentials-form';
 
-/** Quran Foundation connection status (configuration only — never the secret). */
-export function QuranStatus() {
-  const s = quranSetup();
+/** Quran Foundation: status, connection test and the key form. Never shows the secret. */
+export async function QuranStatus({ admin }: { admin: AdminContext }) {
+  const supabase = await createSupabaseServer();
+  const [setup, stored, integration] = await Promise.all([
+    quranSetup(),
+    loadStoredQuran(),
+    supabase.from('api_integrations').select('last_status, last_checked_at, last_error').eq('key', 'quran_foundation').maybeSingle(),
+  ]);
+  const master = masterKeysState();
+  const check = integration.data;
+  const fromEnv = setup.state === 'ready' && setup.source === 'env';
+  const canEdit = can(admin, 'api.secrets');
+
   return (
-    <Panel
-      title="Quran Foundation"
-      description="مصدر النص القرآني والتلاوات. المفاتيح محفوظة في Vercel فقط، والتطبيق لا يرى إلا ما يمرره الخادم."
-      actions={s.state === 'ready' ? <QuranTestButton /> : null}
-    >
-      {s.state === 'off' ? (
-        <Notice tone="warn">
-          غير مضبوط. أضف في Vercel ← Settings ← Environment Variables:
-          <ul className="mt-2 flex flex-col items-end gap-1" dir="ltr">
-            <li><Code>QURAN_FOUNDATION_CLIENT_ID</Code></li>
-            <li><Code>QURAN_FOUNDATION_CLIENT_SECRET</Code></li>
-            <li><Code>QURAN_FOUNDATION_ENV=prelive</Code></li>
-          </ul>
-          <span className="mt-2 block">ثم أعد النشر (Redeploy).</span>
-        </Notice>
-      ) : s.state === 'invalid' ? (
-        <Notice tone="error">
-          إعداد غير صالح: <span dir="ltr">{s.message}</span>
-        </Notice>
-      ) : (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-          <dt className="text-mute">الحالة</dt>
-          <dd><Lamp color="text-lamp-active" label="مضبوط" /></dd>
-          <dt className="text-mute">البيئة</dt>
-          <dd>
-            <Code>{s.env}</Code>
-            {s.env === 'prelive' ? <span className="ms-2 text-xs text-lamp-expired">بيئة تجريبية — استبدلها بمفاتيح production قبل الإطلاق</span> : null}
-          </dd>
-          <dt className="text-mute">الصلاحيات</dt>
-          <dd><Code>{s.scopes.join(' ')}</Code></dd>
-          <dt className="text-mute">Client ID</dt>
-          <dd><Code>{s.clientIdHint}</Code></dd>
-        </dl>
-      )}
-    </Panel>
+    <div className="grid gap-6 xl:grid-cols-5">
+      <Panel className="xl:col-span-2" title="الحالة" actions={setup.state === 'ready' ? <QuranTestButton /> : null}>
+        {setup.state === 'ready' ? (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-sm">
+            <dt className="text-mute">الحالة</dt>
+            <dd><Lamp color="text-lamp-active" label="مضبوط" /></dd>
+            <dt className="text-mute">المصدر</dt>
+            <dd>{fromEnv ? 'متغيرات Vercel' : 'لوحة التحكم (مشفّرة)'}</dd>
+            <dt className="text-mute">البيئة</dt>
+            <dd>
+              {setup.config.env === 'prelive' ? 'تجريبية (prelive)' : 'إنتاج (production)'}
+              {setup.config.env === 'prelive' ? <span className="block text-xs text-lamp-expired">استبدلها بمفاتيح الإنتاج قبل الإطلاق</span> : null}
+            </dd>
+            <dt className="text-mute">Client ID</dt>
+            <dd><Code>{setup.clientIdHint}</Code></dd>
+            {setup.secretHint ? (
+              <>
+                <dt className="text-mute">Client Secret</dt>
+                <dd><Code>{`••••${setup.secretHint.replace('…', '')}`}</Code></dd>
+              </>
+            ) : null}
+            {setup.savedAt ? (
+              <>
+                <dt className="text-mute">حُفظت</dt>
+                <dd className="text-mute">{fmtDateTime(setup.savedAt)}</dd>
+              </>
+            ) : null}
+            <dt className="text-mute">آخر اختبار</dt>
+            <dd>
+              {check?.last_checked_at ? (
+                check.last_status === 'ok' ? (
+                  <Lamp color="text-lamp-active" label={`ناجح — ${fmtDateTime(check.last_checked_at)}`} />
+                ) : (
+                  <>
+                    <Lamp color="text-lamp-revoked" label={`فشل — ${fmtDateTime(check.last_checked_at)}`} />
+                    {check.last_error ? <span className="mt-1 block text-xs text-mute">{check.last_error}</span> : null}
+                  </>
+                )
+              ) : (
+                <span className="text-mute">لم يُختبر بعد</span>
+              )}
+            </dd>
+          </dl>
+        ) : setup.state === 'invalid' ? (
+          <Notice tone="error">لا يمكن استخدام المفاتيح المحفوظة: {setup.message}. أعد إدخالها.</Notice>
+        ) : setup.state === 'needs_master_key' ? (
+          <Notice tone="warn">المفاتيح محفوظة لكن الخادم لا يملك IQC_MASTER_KEYS لفكّ تشفيرها.</Notice>
+        ) : (
+          <p className="text-sm text-mute">لم تُضف المفاتيح بعد. أدخلها في النموذج ثم اضغط «اختبار الاتصال».</p>
+        )}
+      </Panel>
+
+      <Panel className="xl:col-span-3" title="المفاتيح" description="من Quran Foundation Developer Console ← Credentials.">
+        {fromEnv ? (
+          <Notice>
+            المفاتيح مأخوذة الآن من متغيرات Vercel (QURAN_FOUNDATION_*) ولها الأولوية. لإدارتها من هنا احذف تلك المتغيرات من Vercel وأعد النشر.
+          </Notice>
+        ) : !master.ok ? (
+          <Notice tone="warn">
+            يحفظ الخادم المفاتيح مشفّرة بمفتاح IQC_MASTER_KEYS، وهو غير مضبوط بعد في Vercel. أكمل إعداد الخادم مرة واحدة من{' '}
+            <Link href="/admin/settings" className="text-cyan underline">إعدادات النظام</Link>، ثم ارجع إلى هنا.
+          </Notice>
+        ) : !canEdit ? (
+          <Notice>تعديل المفاتيح يتطلب صلاحية «حفظ وتدوير بيانات الاعتماد السرية».</Notice>
+        ) : (
+          <QuranCredentialsForm
+            hasSaved={Boolean(stored?.credentials.client_secret)}
+            environment={stored?.environment === 'production' ? 'production' : 'prelive'}
+            scopes={stored?.scopes ?? ''}
+          />
+        )}
+      </Panel>
+    </div>
   );
 }

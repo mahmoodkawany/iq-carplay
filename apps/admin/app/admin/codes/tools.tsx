@@ -8,6 +8,7 @@ import { CODE_KIND, CODE_STATUS, fmtDateTime } from '@/lib/format';
 import { Button, Field, Input, Lamp, Notice, Select, Textarea, Toggle, cn } from '@/components/ui/primitives';
 import { ActionDialog } from '@/components/admin/action-dialog';
 import { CopyButton } from '@/components/admin/copy-button';
+import { ActionError } from '@/components/admin/action-error';
 
 type Plan = { id: string; name_ar: string; is_trial: boolean; duration_days: number; is_renewable: boolean };
 
@@ -106,7 +107,7 @@ export function CodeGenerator({ plans, canExport }: { plans: Plan[]; canExport: 
           </Field>
         </div>
         {canExport ? <Toggle label="تنزيل الأكواد كملف CSV أيضاً" checked={csv} onChange={(e) => setCsv(e.currentTarget.checked)} /> : null}
-        {error ? <Notice tone="error">{error}</Notice> : null}
+        {error ? <ActionError text={error} /> : null}
         <div>
           <Button type="submit" variant="primary" disabled={pending || usable.length === 0}>
             <KeyRound /> {pending ? 'جارٍ التوليد…' : `توليد ${count} ${count === 1 ? 'كود' : 'أكواد'}`}
@@ -164,7 +165,7 @@ export function CodeLookup() {
         <Input value={code} onChange={(e) => setCode(e.currentTarget.value)} placeholder="XXXX-XXXX-XXXX" dir="ltr" className="code-text" aria-label="الكود" />
         <Button type="submit"><Search /> بحث</Button>
       </form>
-      {error ? <Notice tone="error">{error}</Notice> : null}
+      {error ? <ActionError text={error} /> : null}
       {result && status ? (
         <dl className="grid grid-cols-2 gap-2 text-sm">
           <dt className="text-mute">الحالة</dt>

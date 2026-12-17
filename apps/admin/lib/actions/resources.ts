@@ -1,5 +1,7 @@
 'use server';
 
+import { parseYouTubeUrl, youtubeThumbnail } from '@iq-carplay/shared';
+
 import { revalidatePath } from 'next/cache';
 import { RESOURCES, type FieldDef } from '../resources';
 import { createSupabaseServer } from '../supabase/server';
@@ -83,6 +85,15 @@ export async function saveResource(key: string, id: string | null, raw: Raw): Pr
 
   const built = buildValues(def.fields, raw, isUpdate);
   if (built.error) return { ok: false, error: built.error };
+
+  // YouTube without the Data API: the link alone decides kind, id and thumbnail
+  if (key === 'youtube' && typeof built.values!.url === 'string') {
+    const ref = parseYouTubeUrl(built.values!.url);
+    if (!ref) return { ok: false, error: 'رابط YouTube غير مفهوم. استخدم رابط فيديو أو قناة (@name) أو قائمة تشغيل من youtube.com.' };
+    built.values!.kind = ref.kind;
+    built.values!.youtube_id = ref.id;
+    if (!built.values!.thumbnail_url) built.values!.thumbnail_url = youtubeThumbnail(ref);
+  }
 
   const supabase = await createSupabaseServer();
   let res;

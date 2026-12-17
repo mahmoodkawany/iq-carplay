@@ -23,7 +23,9 @@ import {
   type AccessClaims,
 } from '../crypto/tokens';
 import type { IntegrityVerdict } from '../integrity/play-integrity';
-import { QuranError, TtlCache, type QuranChapterAudio, type QuranClient, type QuranChapter, type QuranVerse } from '../quran/client';
+import { QuranClient, QuranError, TtlCache, type QuranChapterAudio, type QuranChapter, type QuranResourceText, type QuranVerse } from '../quran/client';
+import type { QuranProvider } from '../quran/provider';
+import { htmlToText, matchScore, normalizeSearch, parseVerseKey } from '../quran/text';
 import {
   RepoError,
   type AdminRepository,
@@ -45,8 +47,8 @@ export interface ApiDeps {
   authenticateAdmin: (req: Request) => Promise<AdminIdentity | null>;
   /** Play Integrity verifier; omitted when not configured. */
   verifyIntegrity?: (token: string, requestHash: string) => Promise<IntegrityVerdict>;
-  /** Quran Foundation client; null/omitted when its credentials are not configured. */
-  quran?: QuranClient | null;
+  /** Quran Foundation client or provider (env or admin-panel credentials); null when not configured. */
+  quran?: QuranClient | QuranProvider | null;
   now?: () => Date;
   log?: (level: 'info' | 'warn' | 'error', event: string, data?: Record<string, unknown>) => void;
 }
@@ -81,12 +83,6 @@ const refreshSchema = z.object({
   device: z.object({ id_hash: hex64, app_version: z.string().max(40).optional() }),
   timestamp: z.number().int().positive().optional(),
   signature: base64ish.min(60).max(200).optional(),
-});
-
-const pushTokenSchema = z.object({
-  provider: z.enum(['expo', 'fcm']),
-  token: z.string().min(10).max(512),
-  locale: z.enum(['ar', 'ku', 'en']).optional(),
 });
 
 const optionalInt = (min: number, max: number) => z.number().int().min(min).max(max).nullish();
@@ -279,23 +275,79 @@ export function createApi(deps: ApiDeps) {
   }
 
   // ---- Quran (text + audio via Quran Foundation, never stored or edited here) ----
-  const quranChapters = new TtlCache<QuranChapter[]>(4);
+  const quranChapters = new TtlCache<QuranChapter[]>(8);
   const quranText = new TtlCache<QuranVerse[]>(120);
+  const quranTranslation = new TtlCache<QuranResourceText[]>(240);
+  const quranTafsir = new TtlCache<string>(1000);
   const quranAudioCache = new TtlCache<QuranChapterAudio>(2000);
+
+  async function quranClientNow(): Promise<QuranClient | null> {
+    const q = deps.quran;
+    if (!q) return null;
+    if (q instanceof QuranClient) return q;
+    try {
+      return await q.get();
+    } catch (e) {
+      log('error', 'quran_config_error', { message: e instanceof Error ? e.message : 'unknown' });
+      return null;
+    }
+  }
+
+  type QuranSettings = Awaited<ReturnType<LicensingRepository['getQuranSettings']>>;
+
+  /** 114 surahs with Arabic, English and (when Quran Foundation has it) Kurdish names. */
+  async function chapterList(q: QuranClient, settings: QuranSettings) {
+    const ttl = Math.max(settings.cache_ttl_seconds, 3600);
+    const load = async (lang: string) => {
+      const key = `${q.env}:chapters:${lang}`;
+      let list = quranChapters.get(key);
+      if (!list) {
+        list = await q.chapters(lang);
+        quranChapters.set(key, list, ttl);
+      }
+      return list;
+    };
+    const [ar, ku] = await Promise.all([load('ar'), load('ku').catch(() => [] as QuranChapter[])]);
+    const kurdish = new Map(
+      ku.filter((c) => c.translated_name?.language_name === 'kurdish').map((c) => [c.id, c.translated_name!.name]),
+    );
+    return ar.map((c) => ({
+      number: c.id,
+      name_ar: c.name_arabic,
+      name_en: c.name_simple,
+      name_ku: kurdish.get(c.id) ?? null,
+      verses: c.verses_count,
+      place: c.revelation_place,
+    }));
+  }
+
+  function playableReciters(settings: QuranSettings) {
+    return settings.reciters
+      .filter((r) => r.external_id !== null)
+      .map((r) => ({ id: r.id, name_ar: r.name_ar, name_en: r.name_en, style: r.style }));
+  }
+
+  function pickResource(settings: QuranSettings, kind: 'translation' | 'tafsir', wanted: string | null) {
+    const list = settings.resources.filter((r) => r.kind === kind);
+    if (!wanted) return null;
+    if (wanted === 'default') return list.find((r) => r.is_default) ?? list[0] ?? null;
+    return list.find((r) => r.id === wanted) ?? null;
+  }
 
   /** Licence holders only, and only while the Quran section is enabled and configured. */
   async function withQuran(
     req: Request,
     locale: Locale,
-    fn: (q: QuranClient, settings: Awaited<ReturnType<LicensingRepository['getQuranSettings']>>) => Promise<Response>,
+    fn: (q: QuranClient, settings: QuranSettings) => Promise<Response>,
   ): Promise<Response> {
     return guard(locale, async () => {
       const claims = await accessClaims(req);
       if (!claims) return apiError('unauthorized', locale);
-      if (!deps.quran) return apiError('service_unavailable', locale);
       const settings = await repo.getQuranSettings();
       if (!settings.is_enabled) return apiError('service_unavailable', locale);
-      return fn(deps.quran, settings);
+      const q = await quranClientNow();
+      if (!q) return apiError('service_unavailable', locale);
+      return fn(q, settings);
     });
   }
 
@@ -412,16 +464,16 @@ export function createApi(deps: ApiDeps) {
       });
     },
 
-    /** POST /api/v1/push-token  (Bearer) */
-    async registerPushToken(req: Request): Promise<Response> {
+    /** GET /api/v1/notifications (Bearer) — in-app inbox; the app polls it (no push provider) */
+    async notifications(req: Request): Promise<Response> {
       const locale = localeOf(req);
       return guard(locale, async () => {
         const claims = await accessClaims(req);
         if (!claims) return apiError('unauthorized', locale);
-        const parsed = pushTokenSchema.safeParse(await readJson(req));
-        if (!parsed.success) return apiError('invalid_request', locale);
-        const r = await repo.registerDeviceToken(claims.sid, parsed.data.provider, parsed.data.token, parsed.data.locale ?? locale);
-        return r.ok ? json({ ok: true }) : apiError(r.error ?? 'server_error', locale);
+        const limit = Math.min(Math.max(Number(new URL(req.url).searchParams.get('limit')) || 30, 1), 100);
+        const r = await repo.appNotifications(claims.sid, limit);
+        if (!r.ok) return apiError('session_revoked', locale);
+        return json({ ok: true, items: r.items, server_time: r.server_time });
       });
     },
 
@@ -561,29 +613,22 @@ export function createApi(deps: ApiDeps) {
     async quranCatalog(req: Request): Promise<Response> {
       const locale = localeOf(req);
       return withQuran(req, locale, async (q, settings) => {
-        const key = `${q.env}:chapters`;
-        let chapters = quranChapters.get(key);
-        if (!chapters) {
-          chapters = await q.chapters('ar');
-          quranChapters.set(key, chapters, Math.max(settings.cache_ttl_seconds, 3600));
-        }
-        const reciters = settings.reciters
-          .filter((r) => r.external_id !== null)
-          .map((r) => ({ id: r.id, name_ar: r.name_ar, name_en: r.name_en, style: r.style }));
+        const chapters = await chapterList(q, settings);
+        const reciters = playableReciters(settings);
         const defaultReciter = reciters.some((r) => r.id === settings.default_reciter_id) ? settings.default_reciter_id : reciters[0]?.id ?? null;
+        const resources = (kind: 'translation' | 'tafsir') =>
+          settings.resources
+            .filter((r) => r.kind === kind)
+            .map((r) => ({ id: r.id, name: r.name, author: r.author_name, language: r.language, is_default: r.is_default }));
         return json(
           {
             ok: true,
-            chapters: chapters.map((c) => ({
-              number: c.id,
-              name_ar: c.name_arabic,
-              name_en: c.name_simple,
-              verses: c.verses_count,
-              place: c.revelation_place,
-            })),
+            chapters,
             featured: settings.featured_surahs,
             reciters,
             default_reciter_id: defaultReciter,
+            translations: resources('translation'),
+            tafsirs: resources('tafsir'),
             allow_offline_cache: settings.allow_offline_cache,
             source: 'Quran Foundation',
           },
@@ -600,14 +645,41 @@ export function createApi(deps: ApiDeps) {
         const m = /\/quran\/chapters\/(\d{1,3})\/?$/.exec(new URL(req.url).pathname);
         const n = m ? Number(m[1]) : NaN;
         if (!Number.isInteger(n) || n < 1 || n > 114) return apiError('invalid_request', locale);
+        const wanted = new URL(req.url).searchParams.get('translation');
+        const translation = pickResource(settings, 'translation', wanted);
+        if (wanted && !translation) return apiError('not_found', locale);
+
         const key = `${q.env}:text:${n}`;
         let verses = quranText.get(key);
         if (!verses) {
           verses = await q.chapterText(n);
           quranText.set(key, verses, settings.cache_ttl_seconds);
         }
+
+        let translated: Map<string, string> | null = null;
+        if (translation) {
+          const tKey = `${q.env}:tr:${translation.external_id}:${n}`;
+          let rows = quranTranslation.get(tKey);
+          if (!rows) {
+            rows = await q.chapterTranslation(translation.external_id, n);
+            quranTranslation.set(tKey, rows, settings.cache_ttl_seconds);
+          }
+          translated = new Map(rows.map((r) => [r.verse_key, htmlToText(r.text)]));
+        }
+
         return json(
-          { ok: true, chapter: n, verses: verses.map((v) => ({ key: v.verse_key, text: v.text_uthmani })), source: 'Quran Foundation' },
+          {
+            ok: true,
+            chapter: n,
+            translation: translation ? { id: translation.id, name: translation.name, language: translation.language } : null,
+            // Quran text exactly as received; translation as plain text
+            verses: verses.map((v) => ({
+              key: v.verse_key,
+              text: v.text_uthmani,
+              ...(translated ? { translation: translated.get(v.verse_key) ?? null } : {}),
+            })),
+            source: 'Quran Foundation',
+          },
           200,
           clientCache(settings.cache_ttl_seconds),
         );
@@ -644,6 +716,59 @@ export function createApi(deps: ApiDeps) {
           200,
           clientCache(3600),
         );
+      });
+    },
+
+    /** GET /api/v1/quran/tafsir?tafsir={uuid|default}&verse=2:255 — tafsir of one ayah as plain text */
+    async quranTafsir(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return withQuran(req, locale, async (q, settings) => {
+        const params = new URL(req.url).searchParams;
+        const verse = parseVerseKey(params.get('verse'));
+        if (!verse) return apiError('invalid_request', locale);
+        const tafsir = pickResource(settings, 'tafsir', params.get('tafsir') ?? 'default');
+        if (!tafsir) return apiError('not_found', locale);
+        const verseKey = `${verse[0]}:${verse[1]}`;
+        const key = `${q.env}:tafsir:${tafsir.external_id}:${verseKey}`;
+        let text = quranTafsir.get(key);
+        if (text === undefined) {
+          const row = await q.verseTafsir(tafsir.external_id, verseKey);
+          if (!row) return apiError('not_found', locale);
+          text = htmlToText(row.text);
+          quranTafsir.set(key, text, settings.cache_ttl_seconds);
+        }
+        return json(
+          { ok: true, verse: verseKey, tafsir: { id: tafsir.id, name: tafsir.name, author: tafsir.author_name, language: tafsir.language }, text },
+          200,
+          clientCache(settings.cache_ttl_seconds),
+        );
+      });
+    },
+
+    /** GET /api/v1/quran/search?q=… — surahs (number, Arabic/English/Kurdish name) and reciters */
+    async quranSearch(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return withQuran(req, locale, async (q, settings) => {
+        const raw = (new URL(req.url).searchParams.get('q') ?? '').slice(0, 60);
+        const query = normalizeSearch(raw);
+        if (!query) return apiError('invalid_request', locale);
+        const chapters = await chapterList(q, settings);
+        const asNumber = /^\d{1,3}$/.test(query) ? Number(query) : null;
+        const surahs = chapters
+          .map((c) => ({ c, score: asNumber !== null ? (c.number === asNumber ? 3 : 0) : matchScore(query, c.name_ar, c.name_en, c.name_ku) }))
+          .filter((x) => x.score > 0)
+          .sort((a, b) => b.score - a.score || a.c.number - b.c.number)
+          .slice(0, 20)
+          .map((x) => x.c);
+        const reciters = asNumber !== null
+          ? []
+          : playableReciters(settings)
+              .map((r) => ({ r, score: matchScore(query, r.name_ar, r.name_en) }))
+              .filter((x) => x.score > 0)
+              .sort((a, b) => b.score - a.score)
+              .slice(0, 20)
+              .map((x) => x.r);
+        return json({ ok: true, query: raw, surahs, reciters }, 200, clientCache(300));
       });
     },
 

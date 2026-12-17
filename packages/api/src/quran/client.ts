@@ -21,8 +21,10 @@ export const QURAN_HOSTS: Record<QuranEnv, { auth: string; api: string }> = {
   production: { auth: 'https://oauth2.quran.foundation', api: 'https://apis.quran.foundation' },
 };
 
-/** Granular scopes for new backend apps: text + chapter audio. */
-export const DEFAULT_QURAN_SCOPES = ['content.quran.read', 'content.audio.read'];
+/** Granular scopes for new backend apps: text, chapter audio, translations, tafsir. */
+export const DEFAULT_QURAN_SCOPES = ['content.quran.read', 'content.audio.read', 'content.translations.read', 'content.tafsirs.read'];
+/** If a client was not granted every scope above, the token is requested again with these. */
+export const CORE_QURAN_SCOPES = ['content.quran.read', 'content.audio.read'];
 
 export interface QuranConfig {
   clientId: string;
@@ -69,6 +71,21 @@ export interface QuranChapter {
   verses_count: number;
   revelation_place: string;
   translated_name?: { name: string; language_name: string } | null;
+}
+
+export interface QuranResourceInfo {
+  id: number;
+  name: string;
+  author_name: string | null;
+  slug?: string | null;
+  language_name: string;
+  translated_name?: { name: string; language_name: string } | null;
+}
+
+export interface QuranResourceText {
+  verse_key: string;
+  text: string;
+  resource_id?: number;
 }
 
 export interface QuranVerse {
@@ -139,10 +156,26 @@ export class QuranClient {
     return this.pending;
   }
 
+  /** Scopes actually granted (after a possible fallback to the core set). */
+  grantedScopes: string[] | null = null;
+
   private async requestToken(): Promise<string> {
+    try {
+      return await this.requestTokenWith(this.grantedScopes ?? this.config.scopes);
+    } catch (e) {
+      const core = CORE_QURAN_SCOPES;
+      const tried = this.grantedScopes ?? this.config.scopes;
+      if (e instanceof QuranError && e.code === 'invalid_scope' && tried.join(' ') !== core.join(' ') && tried.length > core.length) {
+        return this.requestTokenWith(core);
+      }
+      throw e;
+    }
+  }
+
+  private async requestTokenWith(scopes: string[]): Promise<string> {
     const { auth } = QURAN_HOSTS[this.config.env];
     const basic = btoa(`${this.config.clientId}:${this.config.clientSecret}`);
-    const body = new URLSearchParams({ grant_type: 'client_credentials', scope: this.config.scopes.join(' ') });
+    const body = new URLSearchParams({ grant_type: 'client_credentials', scope: scopes.join(' ') });
     const res = await this.send(`${auth}/oauth2/token`, {
       method: 'POST',
       headers: { authorization: `Basic ${basic}`, 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
@@ -151,13 +184,14 @@ export class QuranClient {
     if (!res.ok) {
       const err = (await res.json().catch(() => ({}))) as { error?: string };
       if (err.error === 'invalid_scope') {
-        throw new QuranError('invalid_scope', res.status, `Quran Foundation rejected scope "${this.config.scopes.join(' ')}"`);
+        throw new QuranError('invalid_scope', res.status, `Quran Foundation rejected scope "${scopes.join(' ')}"`);
       }
       throw new QuranError('auth_failed', res.status, `Quran Foundation token request failed (${res.status}${err.error ? ` ${err.error}` : ''})`);
     }
     const data = (await res.json()) as { access_token?: string; expires_in?: number };
     if (!data.access_token) throw new QuranError('auth_failed', 502, 'Quran Foundation token response has no access_token');
     this.token = { value: data.access_token, expiresAt: this.now() + (data.expires_in ?? 3600) * 1000 };
+    this.grantedScopes = scopes;
     return data.access_token;
   }
 
@@ -224,6 +258,36 @@ export class QuranClient {
     return r.reciters;
   }
 
+  /** Translation catalog (names localized to `language` when available). */
+  async translationsCatalog(language = 'ar'): Promise<QuranResourceInfo[]> {
+    const r = await this.get<{ translations: QuranResourceInfo[] }>('/resources/translations', { language });
+    return r.translations;
+  }
+
+  async tafsirsCatalog(language = 'ar'): Promise<QuranResourceInfo[]> {
+    const r = await this.get<{ tafsirs: QuranResourceInfo[] }>('/resources/tafsirs', { language });
+    return r.tafsirs;
+  }
+
+  /** One translation for a whole surah, keyed by verse (text may contain light HTML). */
+  async chapterTranslation(translationId: number, chapter: number): Promise<QuranResourceText[]> {
+    assertResource(translationId);
+    assertChapter(chapter);
+    const r = await this.get<{ translations: QuranResourceText[] }>(`/quran/translations/${translationId}`, {
+      chapter_number: chapter,
+      fields: 'verse_key',
+    });
+    return r.translations;
+  }
+
+  /** Tafsir of one ayah (may contain HTML). */
+  async verseTafsir(tafsirId: number, verseKey: string): Promise<QuranResourceText | null> {
+    assertResource(tafsirId);
+    if (!/^\d{1,3}:\d{1,3}$/.test(verseKey)) throw new QuranError('bad_request', 400, 'invalid verse key');
+    const r = await this.get<{ tafsirs: QuranResourceText[] }>(`/quran/tafsirs/${tafsirId}`, { verse_key: verseKey, fields: 'verse_key' });
+    return r.tafsirs?.[0] ?? null;
+  }
+
   async chapterAudio(chapterReciterId: number, chapter: number): Promise<QuranChapterAudio> {
     assertChapter(chapter);
     if (!Number.isInteger(chapterReciterId) || chapterReciterId < 1) throw new QuranError('bad_request', 400, 'invalid reciter id');
@@ -231,6 +295,10 @@ export class QuranClient {
     if (!r.audio_file?.audio_url?.startsWith('https://')) throw new QuranError('upstream', 502, 'audio response without https url');
     return r.audio_file;
   }
+}
+
+function assertResource(id: number) {
+  if (!Number.isInteger(id) || id < 1) throw new QuranError('bad_request', 400, 'invalid resource id');
 }
 
 function assertChapter(n: number) {

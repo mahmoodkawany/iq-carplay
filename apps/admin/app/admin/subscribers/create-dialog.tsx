@@ -9,6 +9,7 @@ import { GOVERNORATES } from '@/lib/format';
 import { Dialog } from '@/components/ui/dialog';
 import { Button, Field, Input, Notice, Select, Textarea, buttonClass } from '@/components/ui/primitives';
 import { CopyButton } from '@/components/admin/copy-button';
+import { ActionError } from '@/components/admin/action-error';
 
 type Plan = { id: string; name_ar: string; is_trial: boolean; duration_days: number; max_devices: number; is_custom: boolean };
 
@@ -122,7 +123,7 @@ export function CreateSubscriberDialog({ plans }: { plans: Plan[] }) {
               <Textarea id="notes" name="notes" />
             </Field>
           </div>
-          {error ? <Notice tone="error">{error}</Notice> : null}
+          {error ? <ActionError text={error} /> : null}
           <div className="flex justify-end">
             <Button type="submit" variant="primary" disabled={pending || !planId}>
               {pending ? 'جارٍ الإضافة…' : 'إضافة وتوليد كود'}

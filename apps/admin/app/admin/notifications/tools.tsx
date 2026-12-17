@@ -21,6 +21,7 @@ export function NewNotificationDialog() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [audience, setAudience] = useState<'all' | 'subscriber' | 'status_segment'>('all');
+  const [mode, setMode] = useState<'now' | 'schedule' | 'draft'>('now');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -41,8 +42,9 @@ export function NewNotificationDialog() {
       audience,
       target_ref_no: fd.get('target_ref_no') ? Number(fd.get('target_ref_no')) : null,
       target_statuses: fd.getAll('target_statuses').map(String),
+      mode,
       // datetime-local is the admin's local time (Baghdad); the browser converts it to UTC
-      scheduled_at: when ? new Date(when).toISOString() : null,
+      scheduled_at: mode === 'schedule' && when ? new Date(when).toISOString() : null,
     });
     setPending(false);
     if (!res.ok) return setError(res.error);
@@ -59,7 +61,7 @@ export function NewNotificationDialog() {
       onOpenChange={setOpen}
       wide
       title="إشعار جديد"
-      description="يُحفظ كمسودة أو يُجدول. الإرسال الفعلي للأجهزة يتم عبر خدمة الإرسال (المرحلة الرابعة)."
+      description="يظهر في صندوق الإشعارات داخل التطبيق، ويعرضه الهاتف كإشعار عند فتح التطبيق أو عند فحصه الدوري. بدون Firebase."
       trigger={<Button variant="primary"><BellPlus /> إشعار جديد</Button>}
     >
       <form onSubmit={submit} className="grid gap-5 md:grid-cols-[1fr_16rem]">
@@ -105,12 +107,26 @@ export function NewNotificationDialog() {
               <Input name="image_url" dir="ltr" />
             </Field>
           </div>
-          <Field label="جدولة (اختياري)" help="فارغ = مسودة. التوقيت حسب جهازك.">
-            <Input name="scheduled_at" type="datetime-local" dir="ltr" />
-          </Field>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-sm font-medium">النشر</legend>
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+              {([['now', 'انشر الآن'], ['schedule', 'جدولة'], ['draft', 'احفظ كمسودة']] as const).map(([v, l]) => (
+                <label key={v} className="flex items-center gap-2">
+                  <input type="radio" name="mode" value={v} checked={mode === v} onChange={() => setMode(v)} className="accent-blue" /> {l}
+                </label>
+              ))}
+            </div>
+            {mode === 'schedule' ? (
+              <Field label="وقت النشر" help="حسب توقيت جهازك.">
+                <Input name="scheduled_at" type="datetime-local" dir="ltr" required />
+              </Field>
+            ) : null}
+          </fieldset>
           {error ? <Notice tone="error">{error}</Notice> : null}
           <div className="flex justify-end">
-            <Button type="submit" variant="primary" disabled={pending}>{pending ? 'جارٍ الحفظ…' : 'حفظ الإشعار'}</Button>
+            <Button type="submit" variant="primary" disabled={pending}>
+              {pending ? 'جارٍ الحفظ…' : mode === 'now' ? 'انشر الإشعار' : mode === 'schedule' ? 'جدولة الإشعار' : 'احفظ المسودة'}
+            </Button>
           </div>
         </div>
 
@@ -136,9 +152,10 @@ export function NotificationRowActions({ id, status }: { id: string; status: str
     <div className="flex justify-end gap-1">
       {status === 'draft' || status === 'scheduled' ? (
         <ActionDialog
-          trigger={<Button size="sm" variant="ghost"><XCircle /> إلغاء</Button>}
-          title="إلغاء الإشعار"
-          confirmLabel="إلغاء الإشعار"
+          trigger={<Button size="sm" variant="ghost"><XCircle /> {status === 'draft' ? 'إلغاء' : 'سحب'}</Button>}
+          title={status === 'draft' ? 'إلغاء المسودة' : 'سحب الإشعار'}
+          description={status === 'draft' ? undefined : 'يختفي من صندوق الإشعارات في التطبيق. ما عرضه الهاتف مسبقاً كإشعار يبقى عليه.'}
+          confirmLabel={status === 'draft' ? 'إلغاء المسودة' : 'سحب الإشعار'}
           run={() => cancelNotification(id)}
         />
       ) : null}

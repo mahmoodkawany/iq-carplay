@@ -1,21 +1,20 @@
 import type { Metadata } from 'next';
-import { ResourceScreen } from '@/components/admin/resource-screen';
+import { guard, Forbidden } from '@/lib/page-guard';
+import { PageHeader } from '@/components/ui/primitives';
 import { QuranStatus } from '@/components/admin/quran-status';
-import { Notice } from '@/components/ui/primitives';
 
 export const metadata: Metadata = { title: 'إدارة API' };
 
-export default function Page() {
+export default async function Page() {
+  const admin = await guard('api.read');
+  if (!admin) return <Forbidden />;
   return (
     <>
-      <ResourceScreen resourceKey="api" />
-      <div className="mt-6 flex flex-col gap-4">
-        <QuranStatus />
-        <Notice tone="info">
-          مفاتيح Quran Foundation تُحفظ في متغيرات Vercel ولا تُعرض هنا أبداً. حفظ مفاتيح الخدمات الأخرى مشفّرة من هذه الصفحة،
-          وسجل أخطائها، وتدويرها تُضاف مع خدماتها. كل الطلبات للخدمات الخارجية تمر عبر الخادم بعناوين ثابتة.
-        </Notice>
-      </div>
+      <PageHeader
+        title="Quran Foundation API"
+        description="الخدمة الخارجية الوحيدة: نص القرآن الكريم والتلاوات والترجمة والتفسير. المفاتيح تُحفظ على الخادم مشفّرة، والتطبيق لا يرى إلا ما يمرره الخادم."
+      />
+      <QuranStatus admin={admin} />
     </>
   );
 }

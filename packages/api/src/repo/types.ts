@@ -150,6 +150,31 @@ export interface AdminRepository {
 }
 
 /** Quran section settings as the app needs them (reciters only when enabled). */
+export interface AppNotification {
+  id: string;
+  title: string;
+  body: string;
+  image_url: string | null;
+  link_url: string | null;
+  category: string;
+  published_at: string;
+}
+
+export type AppNotificationsResult =
+  | { ok: true; items: AppNotification[]; server_time: string }
+  | { ok: false; error: 'session_revoked' };
+
+/** A Quran Foundation translation or tafsir the admin enabled for the app. */
+export interface QuranResource {
+  id: string;
+  kind: 'translation' | 'tafsir';
+  external_id: number;
+  name: string;
+  author_name: string | null;
+  language: string;
+  is_default: boolean;
+}
+
 export interface QuranAppSettings {
   is_enabled: boolean;
   default_reciter_id: string | null;
@@ -157,6 +182,7 @@ export interface QuranAppSettings {
   cache_ttl_seconds: number;
   allow_offline_cache: boolean;
   reciters: { id: string; external_id: number | null; name_ar: string; name_en: string; style: string | null }[];
+  resources: QuranResource[];
 }
 
 export interface LicensingRepository {
@@ -165,7 +191,8 @@ export interface LicensingRepository {
   refreshSession(p: RefreshParams): Promise<DbEntitlementResult>;
   sessionEntitlement(sessionId: string, ipHash: string | null): Promise<DbEntitlementResult>;
   logout(sessionId: string): Promise<void>;
-  registerDeviceToken(sessionId: string, provider: 'expo' | 'fcm', token: string, locale: Locale): Promise<{ ok: boolean; error?: string }>;
+  /** In-app notification inbox for this device session's subscriber (replaces push). */
+  appNotifications(sessionId: string, limit: number): Promise<AppNotificationsResult>;
   getSecuritySettings(): Promise<SecuritySettings>;
   getSupportSettings(): Promise<PublicSupportSettings>;
   getQuranSettings(): Promise<QuranAppSettings>;

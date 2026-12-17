@@ -27,7 +27,7 @@ describe('anon (public key) has no access at all', () => {
       `select tablename as t from pg_tables where schemaname = 'public'
        union all select 'admin_subscribers_overview'`,
     );
-    expect(tables.length).toBe(37);
+    expect(tables.length).toBe(38);
     for (const { t } of tables) {
       expect(await rejects(ctx.as('anon', null, `select 1 from public.${t} limit 1`))).toMatch(/permission denied/);
     }
@@ -41,8 +41,11 @@ describe('anon (public key) has no access at all', () => {
       `select public.dashboard_stats()`,
       `select public.admin_reset_device(gen_random_uuid(), null, false, null)`,
       `select public.expire_due_subscriptions()`,
+      `select public.app_notifications(gen_random_uuid(), 10)`,
     ];
     for (const c of calls) expect(await rejects(ctx.as('anon', null, c))).toMatch(/permission denied/);
+    // a signed-in (non-service) user cannot read other people's inbox either
+    expect(await rejects(ctx.as('authenticated', null, `select public.app_notifications(gen_random_uuid(), 10)`))).toMatch(/permission denied/);
   });
 });
 

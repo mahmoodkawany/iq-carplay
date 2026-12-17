@@ -26,6 +26,9 @@ export function QuranTestButton() {
           {result.ok ? (
             <Notice tone="ok">
               الاتصال يعمل ({result.data.env}): {result.data.chapters} سورة و{result.data.reciters} قارئاً متاحاً، خلال {result.data.ms} ملّي ثانية.
+              {result.data.scopes.length && !result.data.scopes.includes('content.tafsirs.read') ? (
+                <span className="mt-1 block text-lamp-expired">الترجمة والتفسير غير مسموحين لهذه المفاتيح؛ النص والتلاوة يعملان.</span>
+              ) : null}
             </Notice>
           ) : (
             <Notice tone="error">{result.error}</Notice>
