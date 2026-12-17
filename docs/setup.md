@@ -111,17 +111,20 @@ pnpm keys:generate
 | `EXPO_PUBLIC_API_URL` | رابط لوحة التحكم المنشورة، مثل `https://iq-carplay.vercel.app` (هو الافتراضي) |
 | `EXPO_PUBLIC_LICENSE_PUBLIC_KEY` | اختياري ومُستحسن: قيمة `public_key` من `GET /api/v1/license-key` بعد ضبط `IQC_LICENSE_*` في Vercel. عند ضبطه لا يثق التطبيق بأي مفتاح آخر |
 | `EXPO_PUBLIC_LICENSE_KEY_ID` | قيمة `kid` من النقطة نفسها |
-| `EAS_PROJECT_ID` | معرّف مشروع EAS |
+| `EAS_PROJECT_ID` | اختياري: يتجاوز معرّف مشروع EAS المحفوظ في `apps/mobile/app.json` |
 
 ### البناء عبر EAS
 
 ```bash
 cd apps/mobile
 npx eas-cli login
-npx eas-cli init                      # ينشئ مشروع EAS ويعطي EAS_PROJECT_ID
 npx eas-cli build -p android --profile preview      # APK للتجربة
 npx eas-cli build -p android --profile production   # AAB لـ Google Play
 ```
+
+المشروع مربوط: `@mahmoodkawane/iq-carplay` (المعرّف في `apps/mobile/app.json`)، ومستودع GitHub مربوط به، فيمكن البناء من expo.dev مباشرة مع Base directory = `apps/mobile`.
+- `preview` ← ملف APK يُثبَّت مباشرة على الهاتف.
+- `production` ← ملف AAB لـ Google Play فقط (لا يُثبَّت مباشرة).
 
 الملفات `android/` و`ios/` لا تُحفظ في المستودع؛ تُولَّد عند البناء (Continuous Native Generation).
 

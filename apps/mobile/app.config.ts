@@ -66,9 +66,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['expo-build-properties', { android: { minSdkVersion: 26, usesCleartextTraffic: true } }],
   ],
   experiments: { typedRoutes: false },
+  // app.json holds what `eas init` writes (extra.eas.projectId, owner); keep it when merging
   extra: {
+    ...config.extra,
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? 'https://iq-carplay.vercel.app',
-    router: {},
-    eas: { projectId: process.env.EAS_PROJECT_ID },
+    router: { ...(config.extra?.router as object | undefined) },
+    eas: { ...(config.extra?.eas as object | undefined), ...(process.env.EAS_PROJECT_ID ? { projectId: process.env.EAS_PROJECT_ID } : {}) },
   },
 });
