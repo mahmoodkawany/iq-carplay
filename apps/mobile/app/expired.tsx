@@ -65,8 +65,8 @@ function IdBox({ label, value }: { label: string; value: string }) {
   const p = usePalette();
   return (
     <View style={[styles.idBox, { backgroundColor: p.raised, borderColor: p.line }]}>
-      <Txt v="caption" tone="dim" align="center">{label}</Txt>
-      <Txt v="body" weight="bold" align="center" selectable numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{value}</Txt>
+      <Txt v="label" tone="dim" style={styles.flex}>{label}</Txt>
+      <Txt v="heading" selectable numberOfLines={1}>{value}</Txt>
     </View>
   );
 }
@@ -75,6 +75,7 @@ const styles = StyleSheet.create({
   page: { flexGrow: 1, justifyContent: 'center' },
   card: { maxWidth: 560, width: '100%', alignSelf: 'center', gap: SPACE.md, padding: SPACE.xl, borderRadius: RADIUS.lg, borderWidth: 1 },
   halo: { width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
-  ids: { flexDirection: 'row', gap: SPACE.md },
-  idBox: { flex: 1, padding: SPACE.md, borderRadius: RADIUS.md, borderWidth: 1, gap: 2 },
+  ids: { gap: SPACE.sm },
+  idBox: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingHorizontal: SPACE.lg, minHeight: 56, borderRadius: RADIUS.md, borderWidth: 1 },
+  flex: { flex: 1 },
 });
