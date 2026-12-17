@@ -55,6 +55,8 @@ pnpm keys:generate
 
 ينتج كل متغيرات `IQC_*` للخادم، والمفتاح العام `EXPO_PUBLIC_LICENSE_PUBLIC_KEY` للتطبيق (عام وآمن داخل APK). احفظ الناتج في مدير كلمات مرور. القائمة الكاملة مع الشرح في `.env.example`.
 
+**أو من لوحة التحكم:** بعد تسجيل الدخول افتح **إعدادات النظام ← توليد مفاتيح الخادم**. تُولَّد المفاتيح داخل المتصفح (WebCrypto) ولا تُرسل إلى أي خادم، وبالصيغة نفسها (مختبرة بأن `loadConfig` يقبلها). الصفحة نفسها تعرض أي المتغيرات مضبوطة في Vercel وأيها مفقود (الأسماء فقط).
+
 > **تحذير:** فقدان `IQC_CODE_PEPPERS` يعني أن كل الأكواد غير المستخدمة تصبح غير صالحة. وفقدان `IQC_MASTER_KEYS` يعني فقدان بيانات اعتماد خدمات API المشفرة. احتفظ بنسخة احتياطية آمنة.
 
 ## 6. Vercel
@@ -65,7 +67,22 @@ pnpm keys:generate
 - **Environment Variables:** كل ما في `.env.example` (مفاتيح Supabase من **Project Settings → API Keys**)
 - `SUPABASE_SECRET_KEY` لا يُضاف أبداً بالبادئة `NEXT_PUBLIC_`.
 
-بعد النشر: `GET https://YOUR-DOMAIN/api/v1/health` يجب أن يعيد `{"ok":true,...}`.
+بعد النشر: `GET https://YOUR-DOMAIN/api/v1/health` يجب أن يعيد `{"ok":true,"configured":true,...}`.
+
+أي تغيير في متغيرات البيئة يتطلب **Redeploy** ليسري.
+
+## 6.1 المدراء الآخرون
+
+بعد أن يدخل المدير العام: **المدراء والصلاحيات ← إضافة مدير**. يُنشأ الحساب بكلمة مرور مؤقتة تظهر مرة واحدة، ويغيّرها المدير من قائمة حسابه. يتطلب `SUPABASE_SECRET_KEY` في Vercel. امنح صلاحية «إدارة المدراء والأدوار» للمدير العام فقط.
+
+## 6.2 المشروع الحالي
+
+| | |
+|---|---|
+| Supabase | `foquwtxoscvyzluthpnr` (eu-central-1)، الترحيلات الـ11 مطبّقة |
+| Vercel | `iq-carplay` ← https://iq-carplay.vercel.app، Root Directory `apps/admin`، ينشر تلقائياً من `main` |
+| مضبوط في Vercel | `NEXT_PUBLIC_SUPABASE_URL`، `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`، `IQC_TRUSTED_IP_HEADER` |
+| مطلوب منك | `SUPABASE_SECRET_KEY` وكل `IQC_*`، والمدير الأول (القسم 4)، وتفعيل Leaked Password Protection في Supabase Auth |
 
 ## 7. إعدادات قابلة للتعديل لاحقاً من لوحة التحكم
 

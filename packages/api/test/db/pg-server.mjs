@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../../../..');
-const migrationsDir = path.join(repoRoot, 'supabase', 'migrations');
+const migrationsDir = process.env.IQC_MIGRATIONS_DIR ?? path.join(repoRoot, 'supabase', 'migrations');
 
 export async function startTestDatabase({ port = 54329, log = false } = {}) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'iqc-pg-'));

@@ -25,3 +25,4 @@ apps/mobile/ios/
 *.jks
 google-services.json
 play-integrity-service-account.json
+*.tsbuildinfo

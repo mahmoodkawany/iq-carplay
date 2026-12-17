@@ -76,6 +76,25 @@ describe('config', () => {
     expect(env.EXPO_PUBLIC_LICENSE_PUBLIC_KEY).toMatch(/^[A-Za-z0-9_-]{43}$/); // raw 32-byte Ed25519 key for the app
   });
 
+  it('accepts the admin panel in-browser key generator output (pasted into Vercel unquoted)', async () => {
+    const { generateServerKeys, envBlock } = await import('../../../apps/admin/lib/keygen');
+    const keys = await generateServerKeys();
+    const env: Record<string, string> = {};
+    for (const line of envBlock(keys.server).split('\n')) {
+      const i = line.indexOf('=');
+      env[line.slice(0, i)] = line.slice(i + 1);
+    }
+    const cfg = await loadConfig(env);
+    const now = new Date();
+    const { token } = await issueAccessToken(cfg, { sub: 's', sid: 'i', lic: 'IQ-1', dih: 'd' }, now);
+    expect(await verifyAccessToken(cfg, token, now)).not.toBeNull();
+    const mobile = Object.fromEntries(keys.mobile);
+    expect(mobile.EXPO_PUBLIC_LICENSE_PUBLIC_KEY).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    // the app's raw key is the same key the server signs with
+    const spki = base64ToBytes(env.IQC_LICENSE_PUBLIC_KEY!.replace(/-----[A-Z ]+-----|\\n/g, ''));
+    expect(Buffer.from(spki.subarray(-32)).toString('base64url')).toBe(mobile.EXPO_PUBLIC_LICENSE_PUBLIC_KEY);
+  });
+
   it('rejects missing or short secrets', async () => {
     const env = await makeEnv();
     await expect(loadConfig({ ...env, IQC_DEVICE_PEPPER: bytesToBase64(randomBytes(8)) })).rejects.toThrow(/IQC_DEVICE_PEPPER/);
