@@ -20,10 +20,16 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
   } catch {
     return { error: 'الخادم غير مُعدّ بعد: متغيرات Supabase غير موجودة.' };
   }
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
     if (/rate|too many/i.test(error.message)) return { error: 'محاولات كثيرة. انتظر قليلاً ثم حاول مجدداً.' };
     return { error: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.' };
+  }
+  // A valid login that is not an active admin gets no session at all.
+  const { data: admin } = await supabase.from('admins').select('is_active').eq('id', data.user.id).maybeSingle();
+  if (!admin?.is_active) {
+    await supabase.auth.signOut();
+    return { error: 'هذا الحساب ليس حساب مدير نشط. تواصل مع المدير العام.' };
   }
   await supabase.rpc('admin_touch_login');
   redirect(next.startsWith('/admin') ? next : '/admin');

@@ -38,7 +38,9 @@ export async function proxy(request: NextRequest) {
     to.searchParams.set('next', pathname);
     return NextResponse.redirect(to);
   }
-  if (pathname === '/login' && signedIn) {
+  // A signed-in account that is not an active admin is sent to /login?e=not_admin by
+  // the admin layout. Only bounce clean /login visits, or the two would loop forever.
+  if (pathname === '/login' && signedIn && !request.nextUrl.searchParams.has('e')) {
     return NextResponse.redirect(new URL('/admin', request.url));
   }
   return response;

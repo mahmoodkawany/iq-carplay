@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { BRAND } from '@iq-carplay/shared';
-import { Notice } from '@/components/ui/primitives';
+import { Button, Notice } from '@/components/ui/primitives';
+import { signOut } from '@/lib/actions/auth';
 import { LoginForm } from './login-form';
 
 export const metadata: Metadata = { title: 'تسجيل الدخول' };
@@ -30,6 +31,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           {e && ERRORS[e] ? (
             <div className="mb-4">
               <Notice tone="error">{ERRORS[e]}</Notice>
+              {e === 'not_admin' ? (
+                <form action={signOut} className="mt-3">
+                  <Button type="submit" size="sm" variant="ghost">تسجيل الخروج من هذا الحساب</Button>
+                </form>
+              ) : null}
             </div>
           ) : null}
           <LoginForm next={next ?? '/admin'} />
