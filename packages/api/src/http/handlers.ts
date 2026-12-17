@@ -23,6 +23,7 @@ import {
   type AccessClaims,
 } from '../crypto/tokens';
 import type { IntegrityVerdict } from '../integrity/play-integrity';
+import { QuranError, TtlCache, type QuranChapterAudio, type QuranClient, type QuranChapter, type QuranVerse } from '../quran/client';
 import {
   RepoError,
   type AdminRepository,
@@ -44,6 +45,8 @@ export interface ApiDeps {
   authenticateAdmin: (req: Request) => Promise<AdminIdentity | null>;
   /** Play Integrity verifier; omitted when not configured. */
   verifyIntegrity?: (token: string, requestHash: string) => Promise<IntegrityVerdict>;
+  /** Quran Foundation client; null/omitted when its credentials are not configured. */
+  quran?: QuranClient | null;
   now?: () => Date;
   log?: (level: 'info' | 'warn' | 'error', event: string, data?: Record<string, unknown>) => void;
 }
@@ -133,6 +136,13 @@ export function createApi(deps: ApiDeps) {
     try {
       return await fn();
     } catch (err) {
+      if (err instanceof QuranError) {
+        // upstream details stay in the log; the app gets a stable, localized error
+        log('warn', 'quran_upstream', { code: err.code, status: err.status });
+        if (err.code === 'bad_request') return apiError('invalid_request', locale);
+        if (err.code === 'not_found') return apiError('not_found', locale);
+        return apiError('service_unavailable', locale);
+      }
       if (err instanceof RepoError) {
         if (err.status >= 500) log('error', 'repository_error', { message: err.message });
         return apiError(err.code, locale, err.status >= 500 ? {} : { message: err.message });
@@ -267,6 +277,29 @@ export function createApi(deps: ApiDeps) {
       return fn(admin, identity);
     });
   }
+
+  // ---- Quran (text + audio via Quran Foundation, never stored or edited here) ----
+  const quranChapters = new TtlCache<QuranChapter[]>(4);
+  const quranText = new TtlCache<QuranVerse[]>(120);
+  const quranAudioCache = new TtlCache<QuranChapterAudio>(2000);
+
+  /** Licence holders only, and only while the Quran section is enabled and configured. */
+  async function withQuran(
+    req: Request,
+    locale: Locale,
+    fn: (q: QuranClient, settings: Awaited<ReturnType<LicensingRepository['getQuranSettings']>>) => Promise<Response>,
+  ): Promise<Response> {
+    return guard(locale, async () => {
+      const claims = await accessClaims(req);
+      if (!claims) return apiError('unauthorized', locale);
+      if (!deps.quran) return apiError('service_unavailable', locale);
+      const settings = await repo.getQuranSettings();
+      if (!settings.is_enabled) return apiError('service_unavailable', locale);
+      return fn(deps.quran, settings);
+    });
+  }
+
+  const clientCache = (ttl: number) => ({ 'cache-control': ttl > 0 ? `private, max-age=${Math.min(ttl, 86400)}` : 'no-store' });
 
   async function newCodeItems(count: number) {
     const batch = await generateCodeBatch(count, cfg.codePeppers);
@@ -521,6 +554,96 @@ export function createApi(deps: ApiDeps) {
           code = { id: c!.id, code: c!.display, hint: c!.hint };
         }
         return json({ ok: true, subscriber_id: subscriberId, code }, 201);
+      });
+    },
+
+    /** GET /api/v1/quran — surah list, featured surahs and playable reciters */
+    async quranCatalog(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return withQuran(req, locale, async (q, settings) => {
+        const key = `${q.env}:chapters`;
+        let chapters = quranChapters.get(key);
+        if (!chapters) {
+          chapters = await q.chapters('ar');
+          quranChapters.set(key, chapters, Math.max(settings.cache_ttl_seconds, 3600));
+        }
+        const reciters = settings.reciters
+          .filter((r) => r.external_id !== null)
+          .map((r) => ({ id: r.id, name_ar: r.name_ar, name_en: r.name_en, style: r.style }));
+        const defaultReciter = reciters.some((r) => r.id === settings.default_reciter_id) ? settings.default_reciter_id : reciters[0]?.id ?? null;
+        return json(
+          {
+            ok: true,
+            chapters: chapters.map((c) => ({
+              number: c.id,
+              name_ar: c.name_arabic,
+              name_en: c.name_simple,
+              verses: c.verses_count,
+              place: c.revelation_place,
+            })),
+            featured: settings.featured_surahs,
+            reciters,
+            default_reciter_id: defaultReciter,
+            allow_offline_cache: settings.allow_offline_cache,
+            source: 'Quran Foundation',
+          },
+          200,
+          clientCache(300),
+        );
+      });
+    },
+
+    /** GET /api/v1/quran/chapters/{1..114} — Uthmani text, verse by verse, unmodified */
+    async quranChapter(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return withQuran(req, locale, async (q, settings) => {
+        const m = /\/quran\/chapters\/(\d{1,3})\/?$/.exec(new URL(req.url).pathname);
+        const n = m ? Number(m[1]) : NaN;
+        if (!Number.isInteger(n) || n < 1 || n > 114) return apiError('invalid_request', locale);
+        const key = `${q.env}:text:${n}`;
+        let verses = quranText.get(key);
+        if (!verses) {
+          verses = await q.chapterText(n);
+          quranText.set(key, verses, settings.cache_ttl_seconds);
+        }
+        return json(
+          { ok: true, chapter: n, verses: verses.map((v) => ({ key: v.verse_key, text: v.text_uthmani })), source: 'Quran Foundation' },
+          200,
+          clientCache(settings.cache_ttl_seconds),
+        );
+      });
+    },
+
+    /** GET /api/v1/quran/audio?reciter={uuid}&chapter={1..114} — full-surah audio URL */
+    async quranAudio(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return withQuran(req, locale, async (q, settings) => {
+        const params = new URL(req.url).searchParams;
+        const chapter = Number(params.get('chapter'));
+        const reciterId = params.get('reciter') ?? settings.default_reciter_id ?? '';
+        if (!Number.isInteger(chapter) || chapter < 1 || chapter > 114) return apiError('invalid_request', locale);
+        const reciter = settings.reciters.find((r) => r.id === reciterId && r.external_id !== null);
+        if (!reciter) return apiError('not_found', locale);
+        const key = `${q.env}:audio:${reciter.external_id}:${chapter}`;
+        let audio = quranAudioCache.get(key);
+        if (!audio) {
+          audio = await q.chapterAudio(reciter.external_id!, chapter);
+          quranAudioCache.set(key, audio, 6 * 3600);
+        }
+        return json(
+          {
+            ok: true,
+            chapter,
+            reciter_id: reciter.id,
+            url: audio.audio_url,
+            format: audio.format,
+            size_bytes: audio.file_size,
+            duration_ms: audio.duration ?? null,
+            allow_offline_cache: settings.allow_offline_cache,
+          },
+          200,
+          clientCache(3600),
+        );
       });
     },
 

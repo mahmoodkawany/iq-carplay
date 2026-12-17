@@ -8,6 +8,7 @@ import {
   type InsertCodesParams,
   type LicensingRepository,
   type PublicSupportSettings,
+  type QuranAppSettings,
   type RedeemParams,
   type RefreshParams,
   type SecuritySettings,
@@ -117,6 +118,38 @@ export class SupabaseLicensingRepository implements LicensingRepository {
       .single();
     if (error) throw new Error(`support_settings: ${error.message}`);
     return data as unknown as PublicSupportSettings;
+  }
+
+  private quranCache: { value: QuranAppSettings; at: number } | null = null;
+
+  /** Cached for 60 s: admin changes reach the app within a minute. */
+  async getQuranSettings(): Promise<QuranAppSettings> {
+    if (this.quranCache && Date.now() - this.quranCache.at < 60_000) return this.quranCache.value;
+    const [settings, reciters] = await Promise.all([
+      this.service
+        .from('quran_settings')
+        .select('is_enabled, default_reciter_id, featured_surahs, cache_ttl_seconds, allow_offline_cache')
+        .maybeSingle(),
+      this.service
+        .from('quran_reciters')
+        .select('id, external_id, name_ar, name_en, style')
+        .eq('is_enabled', true)
+        .order('sort_order')
+        .order('name_ar'),
+    ]);
+    if (settings.error) throw new Error(`quran_settings: ${settings.error.message}`);
+    if (reciters.error) throw new Error(`quran_reciters: ${reciters.error.message}`);
+    const q = settings.data;
+    const value: QuranAppSettings = {
+      is_enabled: q?.is_enabled ?? false,
+      default_reciter_id: q?.default_reciter_id ?? null,
+      featured_surahs: (q?.featured_surahs as number[] | null) ?? [],
+      cache_ttl_seconds: q?.cache_ttl_seconds ?? 86400,
+      allow_offline_cache: q?.allow_offline_cache ?? false,
+      reciters: (reciters.data ?? []) as QuranAppSettings['reciters'],
+    };
+    this.quranCache = { value, at: Date.now() };
+    return value;
   }
 
   forAdmin(accessToken: string): AdminRepository {

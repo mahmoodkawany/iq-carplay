@@ -122,6 +122,11 @@ export const API_ERRORS = {
     en: 'You do not have permission for this action.',
   },
   not_found: { ar: 'غير موجود.', ku: 'نەدۆزرایەوە.', en: 'Not found.' },
+  service_unavailable: {
+    ar: 'هذه الخدمة غير متاحة حالياً. حاول لاحقاً.',
+    ku: 'ئەم خزمەتگوزارییە ئێستا بەردەست نییە. دواتر هەوڵ بدەرەوە.',
+    en: 'This service is unavailable right now. Try again later.',
+  },
   server_error: {
     ar: 'حدث خطأ في الخادم. حاول لاحقاً.',
     ku: 'هەڵەیەک لە ڕاژەکار ڕوویدا. دواتر هەوڵ بدەرەوە.',

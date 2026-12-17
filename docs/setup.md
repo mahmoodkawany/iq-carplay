@@ -71,6 +71,14 @@ pnpm keys:generate
 
 أي تغيير في متغيرات البيئة يتطلب **Redeploy** ليسري.
 
+## 6.0 Quran Foundation
+
+1. من [Developer Console](https://api-docs.quran.foundation/request-access) احصل على Client ID و Client Secret. مفاتيح **prelive** للتجربة، ومفاتيح **production** للإطلاق.
+2. في Vercel أضف: `QURAN_FOUNDATION_CLIENT_ID`، `QURAN_FOUNDATION_CLIENT_SECRET` (Sensitive)، `QURAN_FOUNDATION_ENV=prelive` أو `production`. الصلاحيات الافتراضية `content.quran.read content.audio.read`، ويمكن تغييرها بـ `QURAN_FOUNDATION_SCOPES`.
+3. أعد النشر، ثم في لوحة التحكم: **إدارة API ← Quran Foundation ← اختبار الاتصال**.
+4. **القراء والتلاوات ← الربط بـ Quran Foundation:** اربط كل قارئ بمعرّف «قارئ السور» المقابل، أو أضفه مباشرة. القارئ غير المربوط لا يظهر في التطبيق.
+5. **القرآن الكريم:** فعّل القسم واختر القارئ الافتراضي. فعّل «الحفظ دون إنترنت» فقط إذا كانت شروط Quran Foundation تسمح بذلك.
+
 ## 6.1 المدراء الآخرون
 
 بعد أن يدخل المدير العام: **المدراء والصلاحيات ← إضافة مدير**. يُنشأ الحساب بكلمة مرور مؤقتة تظهر مرة واحدة، ويغيّرها المدير من قائمة حسابه. يتطلب `SUPABASE_SECRET_KEY` في Vercel. امنح صلاحية «إدارة المدراء والأدوار» للمدير العام فقط.
@@ -82,7 +90,8 @@ pnpm keys:generate
 | Supabase | `foquwtxoscvyzluthpnr` (eu-central-1)، الترحيلات الـ11 مطبّقة |
 | Vercel | `iq-carplay` ← https://iq-carplay.vercel.app، Root Directory `apps/admin`، ينشر تلقائياً من `main` |
 | مضبوط في Vercel | `NEXT_PUBLIC_SUPABASE_URL`، `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`، `IQC_TRUSTED_IP_HEADER` |
-| مطلوب منك | `SUPABASE_SECRET_KEY` وكل `IQC_*`، والمدير الأول (القسم 4)، وتفعيل Leaked Password Protection في Supabase Auth |
+| المدير العام | `mahmoodkawane@gmail.com` |
+| مطلوب منك | `SUPABASE_SECRET_KEY` وكل `IQC_*` ومفاتيح `QURAN_FOUNDATION_*` في Vercel، وتفعيل Leaked Password Protection في Supabase Auth |
 
 ## 7. إعدادات قابلة للتعديل لاحقاً من لوحة التحكم
 

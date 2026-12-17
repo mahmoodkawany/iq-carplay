@@ -8,6 +8,7 @@ import {
   type InsertCodesParams,
   type LicensingRepository,
   type PublicSupportSettings,
+  type QuranAppSettings,
   type RedeemParams,
   type RefreshParams,
   type SecuritySettings,
@@ -112,6 +113,23 @@ export class PgLicensingRepository implements LicensingRepository {
     return this.service(
       `select to_jsonb(s) - 'id' - 'updated_by' - 'updated_at' - 'grace_days' - 'offline_license_hours' as result
          from public.support_settings s`,
+    );
+  }
+
+  getQuranSettings(): Promise<QuranAppSettings> {
+    return this.service(
+      `select jsonb_build_object(
+         'is_enabled', coalesce(q.is_enabled, false),
+         'default_reciter_id', q.default_reciter_id,
+         'featured_surahs', coalesce(to_jsonb(q.featured_surahs), '[]'::jsonb),
+         'cache_ttl_seconds', coalesce(q.cache_ttl_seconds, 86400),
+         'allow_offline_cache', coalesce(q.allow_offline_cache, false),
+         'reciters', coalesce((
+           select jsonb_agg(jsonb_build_object('id', r.id, 'external_id', r.external_id, 'name_ar', r.name_ar,
+                                               'name_en', r.name_en, 'style', r.style) order by r.sort_order, r.name_ar)
+             from public.quran_reciters r where r.is_enabled), '[]'::jsonb)
+       ) as result
+  from (select 1) one left join public.quran_settings q on true`,
     );
   }
 

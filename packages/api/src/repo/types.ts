@@ -149,6 +149,16 @@ export interface AdminRepository {
   markCodesExported(ids: string[]): Promise<number>;
 }
 
+/** Quran section settings as the app needs them (reciters only when enabled). */
+export interface QuranAppSettings {
+  is_enabled: boolean;
+  default_reciter_id: string | null;
+  featured_surahs: number[];
+  cache_ttl_seconds: number;
+  allow_offline_cache: boolean;
+  reciters: { id: string; external_id: number | null; name_ar: string; name_en: string; style: string | null }[];
+}
+
 export interface LicensingRepository {
   redeemCode(p: RedeemParams): Promise<DbEntitlementResult>;
   getSessionForRefresh(refreshTokenHash: string): Promise<SessionLookup | null>;
@@ -158,6 +168,7 @@ export interface LicensingRepository {
   registerDeviceToken(sessionId: string, provider: 'expo' | 'fcm', token: string, locale: Locale): Promise<{ ok: boolean; error?: string }>;
   getSecuritySettings(): Promise<SecuritySettings>;
   getSupportSettings(): Promise<PublicSupportSettings>;
+  getQuranSettings(): Promise<QuranAppSettings>;
   /** Repository bound to an admin's own JWT (RLS + permission checks apply). */
   forAdmin(accessToken: string, userId: string): AdminRepository;
 }

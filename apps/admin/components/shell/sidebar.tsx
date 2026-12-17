@@ -61,7 +61,7 @@ export function Sidebar({ groups }: { groups: NavGroup[] }) {
 
   const brand = (
     <Link href="/admin" className="flex items-center gap-3 px-6 py-5">
-      <span className="grid size-9 place-items-center rounded-lg brand-gradient text-sm font-bold text-white">IQ</span>
+      <img src="/brand/iq-carplay-mark.png" alt="" width={36} height={36} className="size-9 shrink-0" />
       <span className="leading-tight">
         <span className="block font-semibold">{BRAND.name}</span>
         <span className="block text-xs text-mute">لوحة التحكم</span>
@@ -78,7 +78,7 @@ export function Sidebar({ groups }: { groups: NavGroup[] }) {
 
       <div className="flex items-center justify-between border-b border-line bg-panel px-4 py-2 lg:hidden">
         <Link href="/admin" className="flex items-center gap-2">
-          <span className="grid size-8 place-items-center rounded-lg brand-gradient text-xs font-bold text-white">IQ</span>
+          <img src="/brand/iq-carplay-mark.png" alt="" width={32} height={32} className="size-8 shrink-0" />
           <span className="font-semibold">{BRAND.name}</span>
         </Link>
         <button

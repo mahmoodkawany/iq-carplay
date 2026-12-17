@@ -59,6 +59,14 @@
 ### `GET /support` (عام، وBearer اختياري)
 إعدادات الدعم، ونص WhatsApp جاهز، ورابط `wa.me`. مع Bearer صالح يتضمن النص رقم المشترك ومعرّف الترخيص (لا يتضمن الكود أبداً).
 
+### القرآن الكريم — Bearer، ومن Quran Foundation عبر الخادم فقط
+
+المفاتيح على الخادم فقط. النص يُمرَّر كما هو دون تعديل أو تخزين دائم. يعيد `503 service_unavailable` إذا كان قسم القرآن معطلاً من لوحة التحكم أو المفاتيح غير مضبوطة أو Quran Foundation لا يستجيب.
+
+- `GET /quran` ← `{ chapters: [{number, name_ar, name_en, verses, place}], featured, reciters: [{id, name_ar, name_en, style}], default_reciter_id, allow_offline_cache }`. لا يظهر إلا القرّاء المربوطون بمعرّف Quran Foundation.
+- `GET /quran/chapters/{1..114}` ← `{ chapter, verses: [{key: "1:1", text}] }` (الرسم العثماني).
+- `GET /quran/audio?reciter={uuid}&chapter={1..114}` ← `{ url, format, size_bytes, duration_ms, allow_offline_cache }` لتلاوة السورة كاملة (Media3 / Android Auto).
+
 ### `GET /health`
 
 ## لوحة التحكم — `Authorization: Bearer <Supabase access token للمدير>`
@@ -121,5 +129,6 @@
 | `unauthorized` / `session_revoked` / `invalid_refresh_token` / `refresh_expired` | 401 | يلزم إعادة إدخال الكود |
 | `forbidden` | 403 | صلاحية الإدارة غير كافية |
 | `server_error` | 500 | خطأ في الخادم |
+| `service_unavailable` | 503 | الخدمة معطلة أو غير مضبوطة أو المصدر الخارجي لا يستجيب |
 
 النصوص بالعربية والكوردية والإنجليزية في `packages/shared/src/errors.ts` (**النص الكوردي يحتاج مراجعة متحدث أصلي قبل الإطلاق**).

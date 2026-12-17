@@ -119,7 +119,7 @@ export function NewNotificationDialog() {
           <p className="mb-2 text-xs text-mute">معاينة</p>
           <div className="rounded-2xl border border-line bg-asphalt p-3">
             <div className="flex items-center gap-2 text-[11px] text-mute">
-              <span className="brand-gradient inline-block size-4 rounded" /> IQ CarPlay
+              <img src="/brand/iq-carplay-mark.png" alt="" width={16} height={16} className="size-4" /> IQ CarPlay
               <span className="ms-auto">الآن</span>
             </div>
             <p className="mt-2 line-clamp-1 text-sm font-semibold">{title || 'عنوان الإشعار'}</p>

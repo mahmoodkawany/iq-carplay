@@ -258,13 +258,13 @@ export const RESOURCES: Record<string, ResourceDef> = {
   reciters: {
     key: 'reciters', table: 'quran_reciters', path: '/admin/reciters',
     title: 'القراء والتلاوات', singular: 'قارئ',
-    description: 'يُربط كل قارئ بمعرّف التلاوة في Quran Foundation. النص القرآني نفسه لا يُخزَّن ولا يُعدَّل هنا.',
+    description: 'يُربط كل قارئ بمعرّف «قارئ السور» في Quran Foundation ليعمل في التطبيق. النص القرآني نفسه لا يُخزَّن ولا يُعدَّل هنا.',
     readPerm: 'content.read', writePerm: 'content.write',
     order: [{ column: 'sort_order', ascending: true }],
     fields: [
       { name: 'name_ar', label: 'الاسم بالعربية', type: 'text', required: true },
       { name: 'name_en', label: 'الاسم بالإنجليزية', type: 'text', required: true, ltr: true },
-      { name: 'external_id', label: 'معرّف التلاوة (Quran Foundation)', type: 'number', help: 'يُحدد بعد ربط خدمة القرآن في المرحلة الرابعة' },
+      { name: 'external_id', label: 'معرّف قارئ السور (Quran Foundation)', type: 'number', help: 'الأسهل: استخدم «الربط بـ Quran Foundation» أعلى الصفحة. القارئ بلا معرّف لا يظهر في التطبيق.' },
       { name: 'style', label: 'نوع التلاوة', type: 'text', placeholder: 'مرتل / مجود' },
       sortOrder, enabled,
     ],
@@ -403,7 +403,7 @@ export const RESOURCES: Record<string, ResourceDef> = {
   api: {
     key: 'api', table: 'api_integrations', path: '/admin/api',
     title: 'إدارة API', singular: 'خدمة',
-    description: 'إعدادات الخدمات الخارجية. حفظ بيانات الاعتماد المشفرة واختبار الاتصال يُضافان في المرحلة الرابعة.',
+    description: 'الخدمات الخارجية التي يمر عبرها التطبيق من خلال الخادم. حالة Quran Foundation واختبار الاتصال أسفل القائمة.',
     readPerm: 'api.read', writePerm: 'api.write', protectedFlag: 'is_system',
     order: [{ column: 'name', ascending: true }],
     fields: [

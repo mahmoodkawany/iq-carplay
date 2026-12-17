@@ -29,6 +29,7 @@ const STATUS: Record<string, number> = {
   conflict: 409,
   invalid_state: 409,
   server_error: 500,
+  service_unavailable: 503,
 };
 
 const NO_STORE = { 'cache-control': 'no-store' };

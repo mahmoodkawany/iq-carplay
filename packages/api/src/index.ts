@@ -5,6 +5,7 @@ export * from './crypto/encoding';
 export * from './crypto/tokens';
 export * from './crypto/vault';
 export * from './integrity/play-integrity';
+export * from './quran/client';
 export * from './repo/types';
 export * from './http/handlers';
 export * from './http/respond';

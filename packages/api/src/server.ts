@@ -3,6 +3,7 @@ import { loadConfig } from './config';
 import { createApi, type IQCarPlayApi } from './http/handlers';
 import { bearerToken } from './http/respond';
 import { verifyPlayIntegrity } from './integrity/play-integrity';
+import { loadQuranConfig, QuranClient } from './quran/client';
 import { SupabaseLicensingRepository } from './repo/supabase';
 
 /**
@@ -28,9 +29,12 @@ async function build(env: Record<string, string | undefined>): Promise<IQCarPlay
   const repo = new SupabaseLicensingRepository(url, secretKey, publishableKey);
   const authClient = createClient(url, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
+  const quranConfig = loadQuranConfig(env);
+
   return createApi({
     config,
     repo,
+    quran: quranConfig ? new QuranClient(quranConfig) : null,
     async authenticateAdmin(req) {
       const token = bearerToken(req);
       if (!token) return null;

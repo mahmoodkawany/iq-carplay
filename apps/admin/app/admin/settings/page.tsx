@@ -33,6 +33,15 @@ const ENV_GROUPS: { title: string; vars: { name: string; optional?: boolean; not
     ],
   },
   {
+    title: 'Quran Foundation',
+    vars: [
+      { name: 'QURAN_FOUNDATION_CLIENT_ID' },
+      { name: 'QURAN_FOUNDATION_CLIENT_SECRET' },
+      { name: 'QURAN_FOUNDATION_ENV', optional: true, note: 'prelive (افتراضي) أو production' },
+      { name: 'QURAN_FOUNDATION_SCOPES', optional: true },
+    ],
+  },
+  {
     title: 'Play Integrity (اختياري)',
     vars: [
       { name: 'PLAY_INTEGRITY_PACKAGE_NAME', optional: true },
