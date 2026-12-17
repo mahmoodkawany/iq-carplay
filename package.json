@@ -17,5 +17,12 @@
     "test:e2e": "pnpm build:admin && node packages/api/test/e2e/run-e2e.mjs",
     "dev:mobile": "pnpm --filter @iq-carplay/mobile start",
     "bundle:mobile": "pnpm --filter @iq-carplay/mobile bundle:android"
+  },
+  "pnpm": {
+    "overrides": {
+      "react-native-gesture-handler": "~3.3.0",
+      "react-native-reanimated": "4.7.1",
+      "react-native-worklets": "0.13.3"
+    }
   }
 }

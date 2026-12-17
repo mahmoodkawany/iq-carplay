@@ -6,12 +6,12 @@ import { NotoSansArabic_700Bold } from '@expo-google-fonts/noto-sans-arabic/700B
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useFonts } from 'expo-font';
 import * as Notifications from 'expo-notifications';
-import { router, Stack, usePathname } from 'expo-router';
+import { router, Stack, usePathname, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
-import { AppState, Platform, View } from 'react-native';
+import { AppState, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { MiniPlayer } from '../src/components/MiniPlayer';
 import { useI18n } from '../src/i18n/use';
@@ -22,6 +22,32 @@ import { useStore } from '../src/lib/store';
 import { usePalette } from '../src/theme';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+/**
+ * Shown instead of closing the app when a screen throws: the message tells support what broke.
+ * System fonts only, so it works even if the custom fonts failed to load.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    void SplashScreen.hideAsync().catch(() => undefined);
+  }, []);
+  return (
+    <View style={{ flex: 1, backgroundColor: '#030a26', padding: 24, paddingTop: 64, gap: 16 }}>
+      <Text style={{ color: '#eef2ff', fontSize: 22, fontWeight: '700', textAlign: 'center' }}>حدث خطأ في التطبيق</Text>
+      <Text style={{ color: '#a3aed6', fontSize: 15, textAlign: 'center' }}>Something went wrong. Send this message to support:</Text>
+      <ScrollView style={{ flexGrow: 0, maxHeight: 260, backgroundColor: '#0a1640', borderRadius: 12, padding: 12 }}>
+        <Text selectable style={{ color: '#f59e0b', fontSize: 13 }}>{`${error.name}: ${error.message}`}</Text>
+      </ScrollView>
+      <Pressable
+        accessibilityRole="button"
+        onPress={retry}
+        style={{ backgroundColor: '#037cfd', borderRadius: 16, minHeight: 56, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <Text style={{ color: '#fff', fontSize: 16, fontWeight: '700' }}>إعادة المحاولة</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({

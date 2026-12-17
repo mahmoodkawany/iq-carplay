@@ -31,12 +31,52 @@ export function bytesToBase64Url(bytes: Uint8Array): string {
   return out.replace(/\+/g, '-').replace(/\//g, '_');
 }
 
+/**
+ * UTF-8 without TextEncoder/TextDecoder: Hermes on Android does not guarantee TextDecoder,
+ * and a missing global here would make every offline licence look unreadable.
+ */
 export function utf8Encode(s: string): Uint8Array {
-  return new TextEncoder().encode(s);
+  const out: number[] = [];
+  for (let i = 0; i < s.length; i++) {
+    let c = s.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      const d = s.charCodeAt(i + 1);
+      if (d >= 0xdc00 && d <= 0xdfff) {
+        c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00);
+        i++;
+      } else c = 0xfffd;
+    } else if (c >= 0xd800 && c <= 0xdfff) {
+      c = 0xfffd;
+    }
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+  }
+  return Uint8Array.from(out);
 }
 
 export function utf8Decode(bytes: Uint8Array): string {
-  return new TextDecoder().decode(bytes);
+  let out = '';
+  let i = 0;
+  while (i < bytes.length) {
+    const b = bytes[i++]!;
+    let c: number;
+    if (b < 0x80) c = b;
+    else if (b >= 0xc2 && b < 0xe0 && i < bytes.length) c = ((b & 31) << 6) | (bytes[i++]! & 63);
+    else if (b >= 0xe0 && b < 0xf0 && i + 1 < bytes.length) {
+      c = ((b & 15) << 12) | ((bytes[i]! & 63) << 6) | (bytes[i + 1]! & 63);
+      i += 2;
+    } else if (b >= 0xf0 && b < 0xf5 && i + 2 < bytes.length) {
+      c = ((b & 7) << 18) | ((bytes[i]! & 63) << 12) | ((bytes[i + 1]! & 63) << 6) | (bytes[i + 2]! & 63);
+      i += 3;
+    } else c = 0xfffd;
+    if (c >= 0x10000) {
+      c -= 0x10000;
+      out += String.fromCharCode(0xd800 + (c >> 10), 0xdc00 + (c & 1023));
+    } else out += String.fromCharCode(c);
+  }
+  return out;
 }
 
 export function toHex(bytes: Uint8Array): string {

@@ -137,3 +137,13 @@ describe('helpers', () => {
     expect(hostAllowed('javascript:alert(1)', allowed)).toBe(false);
   });
 });
+
+describe('UTF-8 without TextEncoder/TextDecoder (Hermes)', () => {
+  it('matches the platform encoder for Arabic, Kurdish, Latin and emoji', async () => {
+    const { utf8Decode, utf8Encode } = await import('../src/lib/b64');
+    for (const s of ['IQ CarPlay', 'كلشي تحتاجه بطريقك', 'ئاگادارکردنەوەکان ڕۆژ', '{"sub":"IQ-1A2B","n":"محمود"}', 'drive 🚗 ok', '']) {
+      expect([...utf8Encode(s)]).toEqual([...new TextEncoder().encode(s)]);
+      expect(utf8Decode(new TextEncoder().encode(s))).toBe(s);
+    }
+  });
+});

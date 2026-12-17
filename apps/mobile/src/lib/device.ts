@@ -1,6 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import type { DeviceInfo } from '@iq-carplay/shared';
 import * as Application from 'expo-application';
+import { getRandomBytes } from 'expo-crypto';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import * as IqcDevice from '../../modules/iqc-device';
@@ -18,9 +19,7 @@ export async function deviceIdHash(): Promise<string> {
     // web preview only: a random id kept in local storage
     id = (await secureGet('iqc.preview_device')) ?? '';
     if (!id) {
-      const bytes = new Uint8Array(16);
-      globalThis.crypto.getRandomValues(bytes);
-      id = toHex(bytes);
+      id = toHex(getRandomBytes(16));
       await secureSet('iqc.preview_device', id);
     }
   }

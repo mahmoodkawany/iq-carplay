@@ -228,18 +228,25 @@ async function ensureLicenseKey(kid: string | null): Promise<void> {
 export function initLicense(): Promise<void> {
   if (!initialized) {
     initialized = (async () => {
-      const [s, c, e, k, last] = await Promise.all([
-        secureGetJson<StoredSession>(K_SESSION),
-        secureGetJson<OfflineClockState>(K_CLOCK),
-        secureGetJson<Entitlement>(K_ENT),
-        secureGetJson<PinnedKey[]>(K_KEYS),
-        cacheGet<number>(K_LAST_SYNC),
-      ]);
-      session = s;
-      clock = c;
-      entitlement = e;
-      pinned = Array.isArray(k) ? k : [];
-      cachedDeviceHash = await deviceIdHash();
+      let last: number | null = null;
+      try {
+        const [s, c, e, k, l] = await Promise.all([
+          secureGetJson<StoredSession>(K_SESSION),
+          secureGetJson<OfflineClockState>(K_CLOCK),
+          secureGetJson<Entitlement>(K_ENT),
+          secureGetJson<PinnedKey[]>(K_KEYS),
+          cacheGet<number>(K_LAST_SYNC),
+        ]);
+        session = s;
+        clock = c;
+        entitlement = e;
+        pinned = Array.isArray(k) ? k : [];
+        last = l;
+        cachedDeviceHash = await deviceIdHash();
+      } catch {
+        // never leave the gate on a blank screen: without a readable session the phone asks for a code
+        session = null;
+      }
       evaluate({ lastSyncAt: last ?? null });
     })();
   }
