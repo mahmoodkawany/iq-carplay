@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.iqcarplay'
+version = '1.0.0'
+
+android {
+  namespace "com.iqcarplay.device"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // same Media3 version as expo-video / expo-audio in Expo SDK 58
+  def media3Version = "1.9.1"
+  implementation "androidx.media3:media3-session:${media3Version}"
+  implementation "androidx.media3:media3-exoplayer:${media3Version}"
+  implementation "androidx.media3:media3-exoplayer-hls:${media3Version}"
+}

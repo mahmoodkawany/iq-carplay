@@ -17,6 +17,9 @@ interface IqcDeviceNative {
   isHardwareBacked(alias: string): boolean;
   setCarCatalog(json: string): Promise<void>;
   clearCarCatalog(): Promise<void>;
+  lastCrash(): string | null;
+  clearCrash(): void;
+  showCrash(text: string): void;
 }
 
 const native = requireOptionalNativeModule<IqcDeviceNative>('IqcDevice');
@@ -64,4 +67,19 @@ export async function setCarCatalog(json: string): Promise<void> {
 
 export async function clearCarCatalog(): Promise<void> {
   if (native) await native.clearCarCatalog();
+}
+
+/** Opens the native crash screen with this text (Android only); returns false where unavailable. */
+export function showCrash(text: string): boolean {
+  if (!native) return false;
+  native.showCrash(text);
+  return true;
+}
+
+export function lastCrash(): string | null {
+  return native ? native.lastCrash() : null;
+}
+
+export function clearCrash(): void {
+  if (native) native.clearCrash();
 }

@@ -37,6 +37,14 @@
       "android": {
         "buildType": "apk"
       }
+    },
+    "test-apk": {
+      "extends": "production",
+      "distribution": "internal",
+      "withoutCredentials": true,
+      "android": {
+        "buildType": "apk"
+      }
     }
   },
   "submit": {

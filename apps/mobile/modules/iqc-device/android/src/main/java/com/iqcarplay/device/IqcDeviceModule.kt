@@ -1,0 +1,157 @@
+package com.iqcarplay.device
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.SystemClock
+import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyInfo
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import com.iqcarplay.device.car.CarCatalogStore
+import expo.modules.kotlin.exception.CodedException
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import java.security.KeyFactory
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+
+private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+
+class KeyMissingException : CodedException("ERR_IQC_KEY_MISSING", "Keystore key not found", null)
+
+/**
+ * Device facts the licence system relies on, none of which needs a permission:
+ *  - an EC P-256 key generated inside Android Keystore (StrongBox when available);
+ *    the private key never leaves the secure hardware, the app only gets signatures
+ *  - ANDROID_ID (per app signing key + user; hashed with a salt before it leaves the app)
+ *  - SystemClock.elapsedRealtime(): monotonic, the user cannot change it (clock-tamper checks)
+ *  - Settings.Global.BOOT_COUNT: tells a reboot apart from a clock change
+ */
+@SuppressLint("HardwareIds")
+class IqcDeviceModule : Module() {
+  private val context: Context
+    get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  private fun keyStore(): KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+
+  override fun definition() = ModuleDefinition {
+    Name("IqcDevice")
+
+    Function("elapsedRealtime") {
+      SystemClock.elapsedRealtime().toDouble()
+    }
+
+    Function("bootCount") {
+      Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+    }
+
+    Function("androidId") {
+      Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: ""
+    }
+
+    Function("isAutomotive") {
+      context.packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)
+    }
+
+    /** Creates the signing key once and returns its public key (X.509 SubjectPublicKeyInfo, base64). */
+    AsyncFunction("ensureKey") { alias: String ->
+      val ks = keyStore()
+      if (!ks.containsAlias(alias)) generateKey(alias)
+      val cert = ks.getCertificate(alias) ?: throw KeyMissingException()
+      Base64.encodeToString(cert.publicKey.encoded, Base64.NO_WRAP)
+    }
+
+    /** SHA256withECDSA over the UTF-8 message; returns the DER signature (base64). */
+    AsyncFunction("sign") { alias: String, message: String ->
+      val entry = keyStore().getEntry(alias, null) as? KeyStore.PrivateKeyEntry ?: throw KeyMissingException()
+      val signature = Signature.getInstance("SHA256withECDSA").run {
+        initSign(entry.privateKey)
+        update(message.toByteArray(Charsets.UTF_8))
+        sign()
+      }
+      Base64.encodeToString(signature, Base64.NO_WRAP)
+    }
+
+    AsyncFunction("deleteKey") { alias: String ->
+      val ks = keyStore()
+      if (ks.containsAlias(alias)) ks.deleteEntry(alias)
+    }
+
+    /** Last crash recorded on this phone (null when none). */
+    Function("lastCrash") {
+      CrashLog.read(context)
+    }
+
+    Function("clearCrash") {
+      CrashLog.clear(context)
+    }
+
+    /** Fatal JavaScript error: keep it and open the crash screen instead of closing silently. */
+    Function("showCrash") { text: String ->
+      CrashLog.showJsCrash(context, text)
+    }
+
+    OnCreate {
+      // also covers the case where the application listener did not run
+      appContext.reactContext?.let { CrashLog.install(it) }
+    }
+
+    /** Android Auto: what the car may list and play (written by src/lib/car.ts). */
+    AsyncFunction("setCarCatalog") { json: String ->
+      CarCatalogStore.write(context, json)
+    }
+
+    AsyncFunction("clearCarCatalog") {
+      CarCatalogStore.clear(context)
+    }
+
+    /** true when the private key lives in a TEE or StrongBox. */
+    Function("isHardwareBacked") { alias: String ->
+      try {
+        val entry = keyStore().getEntry(alias, null) as KeyStore.PrivateKeyEntry
+        val factory = KeyFactory.getInstance(entry.privateKey.algorithm, ANDROID_KEYSTORE)
+        val info = factory.getKeySpec(entry.privateKey, KeyInfo::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+          info.securityLevel == KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT ||
+            info.securityLevel == KeyProperties.SECURITY_LEVEL_STRONGBOX
+        } else {
+          legacyInsideSecureHardware(info)
+        }
+      } catch (e: Exception) {
+        false
+      }
+    }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun legacyInsideSecureHardware(info: KeyInfo): Boolean = info.isInsideSecureHardware
+
+  private fun generateKey(alias: String) {
+    fun spec(strongBox: Boolean): KeyGenParameterSpec {
+      val builder = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
+        .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+        .setDigests(KeyProperties.DIGEST_SHA256)
+      if (strongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) builder.setIsStrongBoxBacked(true)
+      return builder.build()
+    }
+
+    val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, ANDROID_KEYSTORE)
+    val wantsStrongBox = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+      context.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
+    try {
+      generator.initialize(spec(wantsStrongBox))
+      generator.generateKeyPair()
+    } catch (e: Exception) {
+      // StrongBox can refuse the key on some devices: fall back to the TEE
+      if (!wantsStrongBox) throw e
+      generator.initialize(spec(false))
+      generator.generateKeyPair()
+    }
+  }
+}

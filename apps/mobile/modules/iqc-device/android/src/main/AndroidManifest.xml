@@ -1,0 +1,30 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+  <application>
+    <!-- Android Auto finds the app through this media library service -->
+    <service
+        android:name="com.iqcarplay.device.car.IqcCarService"
+        android:exported="true"
+        android:foregroundServiceType="mediaPlayback">
+      <intent-filter>
+        <action android:name="androidx.media3.session.MediaLibraryService" />
+        <action android:name="android.media.browse.MediaBrowserService" />
+      </intent-filter>
+    </service>
+
+    <!-- shown instead of the app closing silently after an unrecoverable error -->
+    <activity
+        android:name="com.iqcarplay.device.CrashActivity"
+        android:process=":iqc_crash"
+        android:exported="false"
+        android:launchMode="singleTask"
+        android:taskAffinity="com.iqcarplay.app.crash"
+        android:theme="@android:style/Theme.Material.NoActionBar" />
+
+    <meta-data
+        android:name="com.google.android.gms.car.application"
+        android:resource="@xml/iqc_automotive_app_desc" />
+  </application>
+</manifest>

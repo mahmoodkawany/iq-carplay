@@ -2,8 +2,9 @@ node_modules/
 .expo/
 dist-android/
 dist-web/
-android/
-ios/
+# only the generated native projects (prebuild); modules/*/android is source code
+/android/
+/ios/
 *.keystore
 *.jks
 google-services.json
