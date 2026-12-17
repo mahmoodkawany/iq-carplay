@@ -1,0 +1,181 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { Locale } from '@iq-carplay/shared';
+import {
+  RepoError,
+  type AdminRepository,
+  type CreateSubscriberParams,
+  type DbEntitlementResult,
+  type InsertCodesParams,
+  type LicensingRepository,
+  type PublicSupportSettings,
+  type RedeemParams,
+  type RefreshParams,
+  type SecuritySettings,
+  type SessionLookup,
+} from './types';
+
+/**
+ * Production repository: Supabase (PostgREST RPC).
+ * - service client (secret / service_role key): licensing functions
+ * - admin client (publishable key + the admin's JWT): admin functions, RLS applies
+ */
+export class SupabaseLicensingRepository implements LicensingRepository {
+  private readonly service: SupabaseClient;
+  private settingsCache: { value: SecuritySettings; at: number } | null = null;
+
+  constructor(
+    private readonly url: string,
+    secretKey: string,
+    private readonly publishableKey: string,
+  ) {
+    this.service = createClient(url, secretKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+
+  private async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+    const { data, error } = await this.service.rpc(fn, args);
+    if (error) throw new Error(`${fn}: ${error.message}`);
+    return data as T;
+  }
+
+  redeemCode(p: RedeemParams): Promise<DbEntitlementResult> {
+    return this.rpc('redeem_activation_code', {
+      p_code_hashes: p.codeHashes,
+      p_device_hash: p.deviceHash,
+      p_device_info: p.deviceInfo,
+      p_public_key: p.publicKey,
+      p_refresh_token_hash: p.refreshTokenHash,
+      p_refresh_expires_at: p.refreshExpiresAt.toISOString(),
+      p_ip_hash: p.ipHash,
+      p_session_license_id: p.sessionLicenseId,
+      p_integrity: p.integrity,
+    });
+  }
+
+  getSessionForRefresh(hash: string): Promise<SessionLookup | null> {
+    return this.rpc('get_session_for_refresh', { p_refresh_token_hash: hash });
+  }
+
+  refreshSession(p: RefreshParams): Promise<DbEntitlementResult> {
+    return this.rpc('refresh_device_session', {
+      p_refresh_token_hash: p.refreshTokenHash,
+      p_new_refresh_token_hash: p.newRefreshTokenHash,
+      p_new_refresh_expires_at: p.newRefreshExpiresAt.toISOString(),
+      p_device_hash: p.deviceHash,
+      p_ip_hash: p.ipHash,
+      p_app_version: p.appVersion,
+    });
+  }
+
+  sessionEntitlement(sessionId: string, ipHash: string | null): Promise<DbEntitlementResult> {
+    return this.rpc('session_entitlement', { p_session_id: sessionId, p_ip_hash: ipHash });
+  }
+
+  async logout(sessionId: string): Promise<void> {
+    await this.rpc('logout_device_session', { p_session_id: sessionId });
+  }
+
+  registerDeviceToken(sessionId: string, provider: 'expo' | 'fcm', token: string, locale: Locale) {
+    return this.rpc<{ ok: boolean; error?: string }>('register_device_token', {
+      p_session_id: sessionId,
+      p_provider: provider,
+      p_token: token,
+      p_locale: locale,
+    });
+  }
+
+  async getSecuritySettings(): Promise<SecuritySettings> {
+    if (this.settingsCache && Date.now() - this.settingsCache.at < 60_000) return this.settingsCache.value;
+    const [{ data: app, error: e1 }, { data: support, error: e2 }] = await Promise.all([
+      this.service
+        .from('app_settings')
+        .select('key, value')
+        .in('key', ['license.require_device_signature', 'license.require_play_integrity']),
+      this.service.from('support_settings').select('offline_license_hours, license_check_hours').single(),
+    ]);
+    if (e1 || e2) throw new Error(`settings: ${(e1 ?? e2)!.message}`);
+    const get = (k: string) => app?.find((r) => r.key === k)?.value === true;
+    const value: SecuritySettings = {
+      requireDeviceSignature: get('license.require_device_signature'),
+      requirePlayIntegrity: get('license.require_play_integrity'),
+      offlineLicenseHours: support?.offline_license_hours ?? 72,
+      licenseCheckHours: support?.license_check_hours ?? 6,
+    };
+    this.settingsCache = { value, at: Date.now() };
+    return value;
+  }
+
+  async getSupportSettings(): Promise<PublicSupportSettings> {
+    const { data, error } = await this.service
+      .from('support_settings')
+      .select(
+        'support_phone, whatsapp_number, whatsapp_message, support_email, working_hours, website_url, ' +
+          'privacy_policy_url, expired_title, expired_body, activation_help_text, show_call_button, ' +
+          'show_renew_button, renewal_price_iqd, trial_enabled, trial_days, license_check_hours',
+      )
+      .single();
+    if (error) throw new Error(`support_settings: ${error.message}`);
+    return data as unknown as PublicSupportSettings;
+  }
+
+  forAdmin(accessToken: string): AdminRepository {
+    const client = createClient(this.url, this.publishableKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    });
+    return new SupabaseAdminRepository(client);
+  }
+}
+
+class SupabaseAdminRepository implements AdminRepository {
+  constructor(private readonly db: SupabaseClient) {}
+
+  private async rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+    const { data, error } = await this.db.rpc(fn, args);
+    if (error) throw RepoError.fromSqlState(error.code, error.message);
+    return data as T;
+  }
+
+  async isActiveAdmin(): Promise<boolean> {
+    return (await this.rpc<string | null>('current_admin_id')) !== null;
+  }
+
+  hasPermission(permission: string): Promise<boolean> {
+    return this.rpc('has_permission', { p_permission: permission });
+  }
+
+  insertCodes(p: InsertCodesParams) {
+    return this.rpc<{ batch_id: string; ids: string[] }>('admin_insert_activation_codes', {
+      p_items: p.items,
+      p_kind: p.kind,
+      p_plan_id: p.planId,
+      p_duration_days: p.durationDays,
+      p_max_devices: p.maxDevices,
+      p_subscriber_id: p.subscriberId,
+      p_unused_valid_days: p.unusedValidDays,
+      p_key_version: p.keyVersion,
+      p_note: p.note,
+    });
+  }
+
+  createSubscriber(p: CreateSubscriberParams) {
+    return this.rpc<string>('admin_create_subscriber', {
+      p_full_name: p.fullName,
+      p_phone: p.phone,
+      p_email: p.email,
+      p_governorate: p.governorate,
+      p_notes: p.notes,
+      p_plan_id: p.planId,
+      p_max_devices: p.maxDevices,
+    });
+  }
+
+  lookupCode(codeHashes: string[]) {
+    return this.rpc<Record<string, unknown> | null>('admin_lookup_code', { p_code_hashes: codeHashes });
+  }
+
+  markCodesExported(ids: string[]) {
+    return this.rpc<number>('admin_mark_codes_exported', { p_code_ids: ids });
+  }
+}

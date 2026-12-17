@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildSupportMessage,
+  clockStateAfterSync,
+  evaluateOfflineLicense,
+  normalizePhone,
+  whatsappLink,
+  type OfflineLicenseClaims,
+} from '../src';
+
+const H = 3_600_000;
+const DEVICE = 'd'.repeat(64);
+
+function claims(over: Partial<OfflineLicenseClaims> = {}): OfflineLicenseClaims {
+  const srv = Date.parse('2026-12-01T00:00:00Z') / 1000;
+  return {
+    iss: 'iq-carplay', aud: 'iqc-offline', typ: 'iqc_offline', sub: 'IQ-1', sid: 's', dih: DEVICE,
+    st: 'active', acc: true, ends: srv + 30 * 24 * 3600, srv, feat: [], iat: srv, exp: srv + 72 * 3600,
+    ...over,
+  };
+}
+
+describe('offline licence & phone clock tampering', () => {
+  const serverNow = Date.parse('2026-12-01T00:00:00Z');
+  // phone clock was 3 hours wrong at sync time — irrelevant, only deltas are used
+  const state = clockStateAfterSync(new Date(serverNow).toISOString(), serverNow - 3 * H, 1_000_000);
+
+  it('works offline within the offline window (monotonic clock)', () => {
+    const r = evaluateOfflineLicense({ claims: claims(), state, deviceIdHash: DEVICE,
+      nowWallClockMs: serverNow - 3 * H + 10 * H, nowElapsedRealtimeMs: 1_000_000 + 10 * H });
+    expect(r).toMatchObject({ allowed: true, decision: 'ok' });
+    expect(r.estimatedServerNowMs).toBe(serverNow + 10 * H);
+  });
+
+  it('moving the phone date BACK does not extend anything', () => {
+    // 80h passed (beyond the 72h window) but user set the date back by a week
+    const r = evaluateOfflineLicense({ claims: claims(), state, deviceIdHash: DEVICE,
+      nowWallClockMs: serverNow - 7 * 24 * H, nowElapsedRealtimeMs: 1_000_000 + 80 * H });
+    expect(r.allowed).toBe(false);
+    expect(['offline_window_over', 'clock_tampered']).toContain(r.decision);
+  });
+
+  it('after a reboot, a wall clock that went backwards is treated as tampering', () => {
+    const r = evaluateOfflineLicense({ claims: claims(), state, deviceIdHash: DEVICE,
+      nowWallClockMs: serverNow - 3 * H - 2 * H, nowElapsedRealtimeMs: 5_000 });
+    expect(r.decision).toBe('clock_tampered');
+  });
+
+  it('after a reboot, forward wall time is accepted and still bounded by the window', () => {
+    const ok = evaluateOfflineLicense({ claims: claims(), state, deviceIdHash: DEVICE,
+      nowWallClockMs: serverNow - 3 * H + 5 * H, nowElapsedRealtimeMs: 5_000 });
+    expect(ok.allowed).toBe(true);
+    const over = evaluateOfflineLicense({ claims: claims(), state, deviceIdHash: DEVICE,
+      nowWallClockMs: serverNow - 3 * H + 73 * H, nowElapsedRealtimeMs: 5_000 });
+    expect(over.decision).toBe('offline_window_over');
+  });
+
+  it('stops at the end of the subscription even inside the offline window', () => {
+    const c = claims({ ends: serverNow / 1000 + 2 * 3600 });
+    const r = evaluateOfflineLicense({ claims: c, state, deviceIdHash: DEVICE,
+      nowWallClockMs: serverNow, nowElapsedRealtimeMs: 1_000_000 + 3 * H });
+    expect(r.decision).toBe('expired');
+  });
+
+  it('a licence copied to another phone is rejected', () => {
+    const r = evaluateOfflineLicense({ claims: claims(), state, deviceIdHash: 'e'.repeat(64),
+      nowWallClockMs: serverNow, nowElapsedRealtimeMs: 1_000_001 });
+    expect(r.decision).toBe('wrong_device');
+  });
+
+  it('no access when the server said no access', () => {
+    const r = evaluateOfflineLicense({ claims: claims({ acc: false, st: 'expired' }), state, deviceIdHash: DEVICE,
+      nowWallClockMs: serverNow, nowElapsedRealtimeMs: 1_000_001 });
+    expect(r.decision).toBe('no_access');
+  });
+});
+
+describe('contact helpers', () => {
+  it('normalises Iraqi phone numbers, including Arabic-Indic digits', () => {
+    expect(normalizePhone('0770 123 4567')).toBe('+9647701234567');
+    expect(normalizePhone('00964 750-123-4567')).toBe('+9647501234567');
+    expect(normalizePhone('9647801234567')).toBe('+9647801234567');
+    expect(normalizePhone('٠٧٧٠١٢٣٤٥٦٧')).toBe('+9647701234567');
+    expect(normalizePhone('12')).toBeNull();
+  });
+
+  it('builds the WhatsApp message without any activation code placeholder', () => {
+    const t = 'تجديد\nرقم المشترك: {subscriber_ref}\nمعرّف الترخيص: {license_id}\n{code}';
+    const msg = buildSupportMessage(t, { license_id: 'IQ-ABCDEF12', subscriber_ref: 10042 });
+    expect(msg).toContain('IQ-ABCDEF12');
+    expect(msg).toContain('10042');
+    expect(msg).toContain('{code}'); // unknown placeholders are never filled
+    expect(whatsappLink('+964 750 000 0000', 'سلام')).toBe('https://wa.me/9647500000000?text=%D8%B3%D9%84%D8%A7%D9%85');
+  });
+});

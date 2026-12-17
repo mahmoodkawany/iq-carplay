@@ -1,0 +1,174 @@
+import type pg from 'pg';
+import type { Locale } from '@iq-carplay/shared';
+import {
+  RepoError,
+  type AdminRepository,
+  type CreateSubscriberParams,
+  type DbEntitlementResult,
+  type InsertCodesParams,
+  type LicensingRepository,
+  type PublicSupportSettings,
+  type RedeemParams,
+  type RefreshParams,
+  type SecuritySettings,
+  type SessionLookup,
+} from '../../src/repo/types';
+
+/**
+ * Test repository that reproduces what PostgREST does for each call:
+ *   service calls   -> SET LOCAL ROLE service_role
+ *   admin calls     -> SET LOCAL ROLE authenticated + request.jwt.claims
+ * so grants, RLS and permission checks are exercised exactly as in Supabase.
+ */
+async function inRole<T>(
+  pool: pg.Pool,
+  role: 'service_role' | 'authenticated' | 'anon',
+  claims: Record<string, unknown> | null,
+  sql: string,
+  params: unknown[],
+): Promise<T> {
+  const c = await pool.connect();
+  try {
+    await c.query('begin');
+    await c.query(`set local role ${role}`);
+    if (claims) await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
+    const r = await c.query(sql, params);
+    await c.query('commit');
+    return r.rows[0]?.result as T;
+  } catch (e) {
+    await c.query('rollback');
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
+export class PgLicensingRepository implements LicensingRepository {
+  constructor(private readonly pool: pg.Pool) {}
+
+  private service<T>(sql: string, params: unknown[] = []): Promise<T> {
+    return inRole<T>(this.pool, 'service_role', null, sql, params);
+  }
+
+  redeemCode(p: RedeemParams): Promise<DbEntitlementResult> {
+    return this.service(
+      `select public.redeem_activation_code($1, $2, $3, $4, $5, $6, $7, $8, $9) as result`,
+      [
+        p.codeHashes,
+        p.deviceHash,
+        JSON.stringify(p.deviceInfo),
+        p.publicKey,
+        p.refreshTokenHash,
+        p.refreshExpiresAt,
+        p.ipHash,
+        p.sessionLicenseId,
+        p.integrity ? JSON.stringify(p.integrity) : null,
+      ],
+    );
+  }
+
+  getSessionForRefresh(hash: string): Promise<SessionLookup | null> {
+    return this.service(`select public.get_session_for_refresh($1) as result`, [hash]);
+  }
+
+  refreshSession(p: RefreshParams): Promise<DbEntitlementResult> {
+    return this.service(`select public.refresh_device_session($1, $2, $3, $4, $5, $6) as result`, [
+      p.refreshTokenHash,
+      p.newRefreshTokenHash,
+      p.newRefreshExpiresAt,
+      p.deviceHash,
+      p.ipHash,
+      p.appVersion,
+    ]);
+  }
+
+  sessionEntitlement(sessionId: string, ipHash: string | null): Promise<DbEntitlementResult> {
+    return this.service(`select public.session_entitlement($1, $2) as result`, [sessionId, ipHash]);
+  }
+
+  async logout(sessionId: string): Promise<void> {
+    await this.service(`select public.logout_device_session($1) as result`, [sessionId]);
+  }
+
+  registerDeviceToken(sessionId: string, provider: 'expo' | 'fcm', token: string, locale: Locale) {
+    return this.service<{ ok: boolean; error?: string }>(
+      `select public.register_device_token($1, $2, $3, $4) as result`,
+      [sessionId, provider, token, locale],
+    );
+  }
+
+  getSecuritySettings(): Promise<SecuritySettings> {
+    return this.service(
+      `select jsonb_build_object(
+         'requireDeviceSignature', coalesce((select (value #>> '{}')::boolean from public.app_settings where key = 'license.require_device_signature'), false),
+         'requirePlayIntegrity',   coalesce((select (value #>> '{}')::boolean from public.app_settings where key = 'license.require_play_integrity'), false),
+         'offlineLicenseHours',    (select offline_license_hours from public.support_settings),
+         'licenseCheckHours',      (select license_check_hours from public.support_settings)
+       ) as result`,
+    );
+  }
+
+  getSupportSettings(): Promise<PublicSupportSettings> {
+    return this.service(
+      `select to_jsonb(s) - 'id' - 'updated_by' - 'updated_at' - 'grace_days' - 'offline_license_hours' as result
+         from public.support_settings s`,
+    );
+  }
+
+  forAdmin(_token: string, userId: string): AdminRepository {
+    return new PgAdminRepository(this.pool, userId);
+  }
+}
+
+export class PgAdminRepository implements AdminRepository {
+  constructor(
+    private readonly pool: pg.Pool,
+    private readonly userId: string,
+  ) {}
+
+  private async call<T>(sql: string, params: unknown[] = []): Promise<T> {
+    try {
+      return await inRole<T>(this.pool, 'authenticated', { sub: this.userId, role: 'authenticated' }, sql, params);
+    } catch (e) {
+      const err = e as { code?: string; message: string };
+      throw RepoError.fromSqlState(err.code, err.message);
+    }
+  }
+
+  /** Raw query as this admin (to test RLS directly). */
+  query<T = unknown>(sql: string, params: unknown[] = []): Promise<T> {
+    return this.call<T>(sql, params);
+  }
+
+  async isActiveAdmin() {
+    return (await this.call<string | null>(`select public.current_admin_id() as result`)) !== null;
+  }
+
+  hasPermission(permission: string) {
+    return this.call<boolean>(`select public.has_permission($1) as result`, [permission]);
+  }
+
+  insertCodes(p: InsertCodesParams) {
+    return this.call<{ batch_id: string; ids: string[] }>(
+      `select public.admin_insert_activation_codes($1, $2, $3, $4, $5, $6, $7, $8, $9) as result`,
+      [JSON.stringify(p.items), p.kind, p.planId, p.durationDays, p.maxDevices, p.subscriberId,
+       p.unusedValidDays, p.keyVersion, p.note],
+    );
+  }
+
+  createSubscriber(p: CreateSubscriberParams) {
+    return this.call<string>(`select public.admin_create_subscriber($1, $2, $3, $4, $5, $6, $7) as result`, [
+      p.fullName, p.phone, p.email, p.governorate, p.notes, p.planId, p.maxDevices,
+    ]);
+  }
+
+  lookupCode(codeHashes: string[]) {
+    return this.call<Record<string, unknown> | null>(`select public.admin_lookup_code($1) as result`, [codeHashes]);
+  }
+
+  markCodesExported(ids: string[]) {
+    return this.call<number>(`select public.admin_mark_codes_exported($1) as result`, [ids]);
+  }
+}
+
+export { inRole };

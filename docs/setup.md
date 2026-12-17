@@ -1,0 +1,74 @@
+# الإعداد: Supabase + Vercel
+
+## 1. مشروع Supabase جديد
+
+أنشئ مشروعاً مستقلاً باسم `iq-carplay` (لا تشاركه مع تطبيقات أخرى؛ الترحيلات تسحب صلاحيات `anon` و`authenticated` الافتراضية من مخطط `public` بالكامل).
+
+## 2. تطبيق الترحيلات
+
+باستخدام Supabase CLI:
+
+```bash
+supabase link --project-ref YOUR-PROJECT-REF
+supabase db push
+```
+
+أو من **SQL Editor**: الصق ملفات `supabase/migrations/*.sql` واحداً تلو الآخر بالترتيب الرقمي.
+
+## 3. pg_cron
+
+الترحيل `009` يجدول ثلاث مهام تلقائياً إذا كان pg_cron متاحاً:
+
+| المهمة | التكرار | الوظيفة |
+|---|---|---|
+| `iqc-expire-subscriptions` | كل 10 دقائق | `expire_due_subscriptions()` |
+| `iqc-expiry-reminders` | كل 15 دقيقة | `enqueue_expiry_notifications()` |
+| `iqc-cleanup` | يومياً 03:30 UTC | `cleanup_old_records()` |
+
+إذا ظهرت رسالة `pg_cron not scheduled`: فعّل pg_cron من **Database → Extensions** ثم نفّذ:
+
+```sql
+select cron.schedule('iqc-expire-subscriptions', '*/10 * * * *', 'select public.expire_due_subscriptions()');
+select cron.schedule('iqc-expiry-reminders',     '*/15 * * * *', 'select public.enqueue_expiry_notifications()');
+select cron.schedule('iqc-cleanup',              '30 3 * * *',   'select public.cleanup_old_records()');
+```
+
+> حالة الاشتراك تُحسب دائماً لحظياً من وقت الخادم، فتأخر هذه المهام لا يمنح أحداً وصولاً إضافياً؛ المهام تحدّث العمود المخزّن وتجهّز التذكيرات فقط.
+
+## 4. المدير الأول (Super Admin)
+
+1. **Authentication → Users → Add user**: بريدك وكلمة مرور قوية.
+2. انسخ الـ UUID الخاص بالمستخدم.
+3. في **SQL Editor**:
+
+```sql
+select public.bootstrap_super_admin('UUID-هنا', 'اسمك');
+```
+
+تعمل هذه الدالة مرة واحدة فقط (عندما لا يوجد Super Admin)، ولا يمكن استدعاؤها عبر API. وجود Super Admin نشط واحد على الأقل مضمون بقيد في قاعدة البيانات.
+
+## 5. الأسرار
+
+```bash
+pnpm keys:generate
+```
+
+ينتج كل متغيرات `IQC_*` للخادم، والمفتاح العام `EXPO_PUBLIC_LICENSE_PUBLIC_KEY` للتطبيق (عام وآمن داخل APK). احفظ الناتج في مدير كلمات مرور. القائمة الكاملة مع الشرح في `.env.example`.
+
+> **تحذير:** فقدان `IQC_CODE_PEPPERS` يعني أن كل الأكواد غير المستخدمة تصبح غير صالحة. وفقدان `IQC_MASTER_KEYS` يعني فقدان بيانات اعتماد خدمات API المشفرة. احتفظ بنسخة احتياطية آمنة.
+
+## 6. Vercel
+
+- **Root Directory:** `apps/admin`
+- **Framework:** Next.js
+- **Install Command:** `pnpm install` (من جذر المستودع؛ Vercel يكتشف pnpm workspaces)
+- **Environment Variables:** كل ما في `.env.example` (مفاتيح Supabase من **Project Settings → API Keys**)
+- `SUPABASE_SECRET_KEY` لا يُضاف أبداً بالبادئة `NEXT_PUBLIC_`.
+
+بعد النشر: `GET https://YOUR-DOMAIN/api/v1/health` يجب أن يعيد `{"ok":true,...}`.
+
+## 7. إعدادات قابلة للتعديل لاحقاً من لوحة التحكم
+
+- `support_settings`: رقم الدعم، WhatsApp، الرسالة، نص انتهاء الاشتراك، الفترة المجانية ومدتها، مدة السماح، مدة الترخيص دون إنترنت.
+- `app_settings`: حدود محاولات التفعيل، فترة مجانية واحدة لكل جهاز، إلزام توقيع Keystore، إلزام Play Integrity.
+- **قبل الإطلاق:** أدخل أسعار الخطط (كلها 0 حالياً) وأرقام الطوارئ والخدمات (لم تُضف أرقام افتراضية عمداً، فالرقم الخاطئ في الطوارئ خطر).

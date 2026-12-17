@@ -1,0 +1,542 @@
+import { z } from 'zod';
+import {
+  activationSigningMessage,
+  buildSupportMessage,
+  isValidActivationCode,
+  normalizeActivationCode,
+  normalizePhone,
+  refreshSigningMessage,
+  whatsappLink,
+  type Locale,
+  type TokenBundle,
+} from '@iq-carplay/shared';
+import type { ApiConfig } from '../config';
+import { generateCodeBatch, hashCodeAllVersions, currentPepper } from '../crypto/codes';
+import { verifyDeviceSignature } from '../crypto/device-signature';
+import { hmacSha256Hex, sha256Hex } from '../crypto/encoding';
+import {
+  generateRefreshToken,
+  hashRefreshToken,
+  issueAccessToken,
+  issueOfflineLicense,
+  verifyAccessToken,
+  type AccessClaims,
+} from '../crypto/tokens';
+import type { IntegrityVerdict } from '../integrity/play-integrity';
+import {
+  RepoError,
+  type AdminRepository,
+  type DbEntitlement,
+  type LicensingRepository,
+  type SecuritySettings,
+} from '../repo/types';
+import { apiError, bearerToken, clientIp, json, localeOf, publicEntitlement, readJson } from './respond';
+
+export interface AdminIdentity {
+  userId: string;
+  accessToken: string;
+}
+
+export interface ApiDeps {
+  config: ApiConfig;
+  repo: LicensingRepository;
+  /** Validates an admin's Supabase JWT (Authorization: Bearer ...). */
+  authenticateAdmin: (req: Request) => Promise<AdminIdentity | null>;
+  /** Play Integrity verifier; omitted when not configured. */
+  verifyIntegrity?: (token: string, requestHash: string) => Promise<IntegrityVerdict>;
+  now?: () => Date;
+  log?: (level: 'info' | 'warn' | 'error', event: string, data?: Record<string, unknown>) => void;
+}
+
+// ---------------------------------------------------------------------------
+// Request schemas
+// ---------------------------------------------------------------------------
+const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
+const base64ish = z.string().regex(/^[A-Za-z0-9+/=_-]+$/);
+
+const deviceSchema = z.object({
+  id_hash: hex64,
+  platform: z.enum(['android', 'android_automotive']).optional(),
+  manufacturer: z.string().max(80).optional(),
+  model: z.string().max(80).optional(),
+  os_version: z.string().max(40).optional(),
+  app_version: z.string().max(40).optional(),
+});
+
+const activateSchema = z.object({
+  code: z.string().min(1).max(40),
+  device: deviceSchema,
+  public_key: base64ish.min(60).max(400).optional(),
+  timestamp: z.number().int().positive().optional(),
+  signature: base64ish.min(60).max(200).optional(),
+  integrity_token: z.string().min(10).max(10000).optional(),
+});
+type ActivateBody = z.infer<typeof activateSchema>;
+
+const refreshSchema = z.object({
+  refresh_token: z.string().regex(/^[A-Za-z0-9_-]{40,64}$/),
+  device: z.object({ id_hash: hex64, app_version: z.string().max(40).optional() }),
+  timestamp: z.number().int().positive().optional(),
+  signature: base64ish.min(60).max(200).optional(),
+});
+
+const pushTokenSchema = z.object({
+  provider: z.enum(['expo', 'fcm']),
+  token: z.string().min(10).max(512),
+  locale: z.enum(['ar', 'ku', 'en']).optional(),
+});
+
+const optionalInt = (min: number, max: number) => z.number().int().min(min).max(max).nullish();
+
+const generateCodesSchema = z.object({
+  count: z.number().int().min(1).max(100),
+  kind: z.enum(['trial', 'paid', 'renewal']),
+  plan_id: z.uuid(),
+  duration_days: optionalInt(0, 3660),
+  max_devices: optionalInt(1, 10),
+  subscriber_id: z.uuid().nullish(),
+  unused_valid_days: optionalInt(1, 3650),
+  note: z.string().max(500).nullish(),
+  format: z.enum(['json', 'csv']).default('json'),
+});
+
+const createSubscriberSchema = z.object({
+  full_name: z.string().trim().min(2).max(120),
+  phone: z.string().min(7).max(20),
+  email: z.email().max(200).nullish(),
+  governorate: z.string().max(60).nullish(),
+  notes: z.string().max(2000).nullish(),
+  plan_id: z.uuid(),
+  max_devices: optionalInt(1, 10),
+  generate_code: z.boolean().default(true),
+  code_kind: z.enum(['trial', 'paid']).default('paid'),
+  duration_days: optionalInt(0, 3660),
+  unused_valid_days: optionalInt(1, 3650),
+});
+
+const lookupSchema = z.object({ code: z.string().min(1).max(40) });
+
+// ---------------------------------------------------------------------------
+
+export function createApi(deps: ApiDeps) {
+  const { config: cfg, repo } = deps;
+  const now = deps.now ?? (() => new Date());
+  const log = deps.log ?? ((level, event, data) => console[level](`[iqc-api] ${event}`, data ?? ''));
+
+  const deviceHashOf = (idHash: string) => hmacSha256Hex(cfg.devicePepper, `device:${idHash}`);
+  const ipHashOf = async (req: Request) => {
+    const ip = clientIp(req, cfg.trustedIpHeader);
+    return ip ? hmacSha256Hex(cfg.ipPepper, `ip:${ip}`) : null;
+  };
+
+  async function guard(locale: Locale, fn: () => Promise<Response>): Promise<Response> {
+    try {
+      return await fn();
+    } catch (err) {
+      if (err instanceof RepoError) {
+        if (err.status >= 500) log('error', 'repository_error', { message: err.message });
+        return apiError(err.code, locale, err.status >= 500 ? {} : { message: err.message });
+      }
+      log('error', 'unhandled', { message: (err as Error).message });
+      return apiError('server_error', locale);
+    }
+  }
+
+  async function accessClaims(req: Request): Promise<AccessClaims | null> {
+    const token = bearerToken(req);
+    return token ? verifyAccessToken(cfg, token, now()) : null;
+  }
+
+  async function issueBundle(
+    ent: DbEntitlement & { session_id: string },
+    deviceIdHash: string,
+    refreshToken: string,
+    refreshExpiresAt: Date,
+    settings: SecuritySettings,
+  ): Promise<TokenBundle> {
+    const t = now();
+    const access = await issueAccessToken(
+      cfg,
+      { sub: ent.license_uuid, sid: ent.session_id, lic: ent.license_id, dih: deviceIdHash },
+      t,
+    );
+    const offline = await issueOfflineLicense(cfg, ent, ent.session_id, deviceIdHash, settings.offlineLicenseHours, t);
+    return {
+      access_token: access.token,
+      access_expires_at: access.expiresAt,
+      refresh_token: refreshToken,
+      refresh_expires_at: refreshExpiresAt.toISOString(),
+      offline_license: offline,
+    };
+  }
+
+  /** Keystore signature + optional Play Integrity for activate / renew. */
+  async function checkActivationProof(
+    purpose: 'activate' | 'renew',
+    body: ActivateBody,
+    settings: SecuritySettings,
+  ): Promise<{ error?: string; integrity: Record<string, unknown> | null }> {
+    const message = activationSigningMessage(purpose, body.timestamp ?? 0, body.device.id_hash, body.public_key ?? '');
+
+    if (body.public_key) {
+      if (!body.signature || body.timestamp === undefined) return { error: 'signature_required', integrity: null };
+      if (cfg.signatureMaxSkewSeconds > 0 && Math.abs(now().getTime() - body.timestamp) > cfg.signatureMaxSkewSeconds * 1000) {
+        return { error: 'invalid_signature', integrity: null };
+      }
+      if (!(await verifyDeviceSignature(body.public_key, message, body.signature))) {
+        return { error: 'invalid_signature', integrity: null };
+      }
+    } else if (settings.requireDeviceSignature) {
+      return { error: 'signature_required', integrity: null };
+    }
+
+    let integrity: Record<string, unknown> | null = null;
+    if (body.integrity_token && deps.verifyIntegrity) {
+      const verdict = await deps.verifyIntegrity(body.integrity_token, await sha256Hex(message));
+      integrity = { ok: verdict.ok, reason: verdict.reason ?? null, ...verdict.summary, checked_at: now().toISOString() };
+      if (!verdict.ok && settings.requirePlayIntegrity) return { error: 'integrity_failed', integrity };
+    } else if (settings.requirePlayIntegrity) {
+      if (!deps.verifyIntegrity) log('warn', 'play_integrity_required_but_not_configured');
+      return { error: 'integrity_failed', integrity: null };
+    }
+    return { integrity };
+  }
+
+  async function redeemFlow(
+    req: Request,
+    locale: Locale,
+    body: ActivateBody,
+    purpose: 'activate' | 'renew',
+    sessionLicenseId: string | null,
+  ): Promise<Response> {
+    const normalized = normalizeActivationCode(body.code);
+    if (!isValidActivationCode(normalized)) return apiError('invalid_code_format', locale);
+
+    const settings = await repo.getSecuritySettings();
+    const proof = await checkActivationProof(purpose, body, settings);
+    if (proof.error) return apiError(proof.error, locale);
+
+    const [codeHashes, deviceHash, ipHash] = await Promise.all([
+      hashCodeAllVersions(normalized, cfg.codePeppers),
+      deviceHashOf(body.device.id_hash),
+      ipHashOf(req),
+    ]);
+    const refreshToken = generateRefreshToken();
+    const refreshExpiresAt = new Date(now().getTime() + cfg.refreshTtlDays * 86_400_000);
+
+    const result = await repo.redeemCode({
+      codeHashes,
+      deviceHash,
+      deviceInfo: {
+        platform: body.device.platform,
+        manufacturer: body.device.manufacturer,
+        model: body.device.model,
+        os_version: body.device.os_version,
+        app_version: body.device.app_version,
+      },
+      publicKey: body.public_key ?? null,
+      refreshTokenHash: await hashRefreshToken(cfg, refreshToken),
+      refreshExpiresAt,
+      ipHash,
+      sessionLicenseId,
+      integrity: proof.integrity,
+    });
+
+    if (!result.ok) {
+      return apiError(result.error, locale, {
+        retry_after_seconds: result.retry_after_seconds,
+        license_id: result.license_id,
+        max_devices: result.max_devices,
+      });
+    }
+
+    const bundle = await issueBundle(result, body.device.id_hash, refreshToken, refreshExpiresAt, settings);
+    return json({ ok: true, event: result.event, entitlement: publicEntitlement(result), ...bundle });
+  }
+
+  async function withAdmin(
+    req: Request,
+    locale: Locale,
+    fn: (admin: AdminRepository, identity: AdminIdentity) => Promise<Response>,
+  ): Promise<Response> {
+    return guard(locale, async () => {
+      const identity = await deps.authenticateAdmin(req);
+      if (!identity) return apiError('unauthorized', locale);
+      const admin = repo.forAdmin(identity.accessToken, identity.userId);
+      if (!(await admin.isActiveAdmin())) return apiError('forbidden', locale);
+      return fn(admin, identity);
+    });
+  }
+
+  async function newCodeItems(count: number) {
+    const batch = await generateCodeBatch(count, cfg.codePeppers);
+    return batch.map((c) => ({ ...c, id: globalThis.crypto.randomUUID() }));
+  }
+
+  return {
+    /** GET /api/v1/health */
+    async health(): Promise<Response> {
+      return json({ ok: true, time: now().toISOString() });
+    },
+
+    /** POST /api/v1/activate */
+    async activate(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return guard(locale, async () => {
+        const parsed = activateSchema.safeParse(await readJson(req));
+        if (!parsed.success) return apiError('invalid_request', locale);
+        return redeemFlow(req, locale, parsed.data, 'activate', null);
+      });
+    },
+
+    /** POST /api/v1/license/renew  (Bearer access token) */
+    async renew(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return guard(locale, async () => {
+        const claims = await accessClaims(req);
+        if (!claims) return apiError('unauthorized', locale);
+        const parsed = activateSchema.safeParse(await readJson(req));
+        if (!parsed.success) return apiError('invalid_request', locale);
+        if (parsed.data.device.id_hash !== claims.dih) return apiError('unauthorized', locale);
+        return redeemFlow(req, locale, parsed.data, 'renew', claims.sub);
+      });
+    },
+
+    /** POST /api/v1/auth/refresh */
+    async refresh(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return guard(locale, async () => {
+        const parsed = refreshSchema.safeParse(await readJson(req));
+        if (!parsed.success) return apiError('invalid_request', locale);
+        const body = parsed.data;
+
+        const [refreshHash, deviceHash, ipHash, settings] = await Promise.all([
+          hashRefreshToken(cfg, body.refresh_token),
+          deviceHashOf(body.device.id_hash),
+          ipHashOf(req),
+          repo.getSecuritySettings(),
+        ]);
+
+        const session = await repo.getSessionForRefresh(refreshHash);
+        if (!session) return apiError('invalid_refresh_token', locale);
+
+        if (session.public_key) {
+          if (!body.signature || body.timestamp === undefined) return apiError('signature_required', locale);
+          const message = refreshSigningMessage(body.timestamp, body.device.id_hash, await sha256Hex(body.refresh_token));
+          if (!(await verifyDeviceSignature(session.public_key, message, body.signature))) {
+            return apiError('invalid_signature', locale);
+          }
+        } else if (settings.requireDeviceSignature) {
+          return apiError('signature_required', locale);
+        }
+
+        const newRefresh = generateRefreshToken();
+        const newRefreshExpiresAt = new Date(now().getTime() + cfg.refreshTtlDays * 86_400_000);
+        const result = await repo.refreshSession({
+          refreshTokenHash: refreshHash,
+          newRefreshTokenHash: await hashRefreshToken(cfg, newRefresh),
+          newRefreshExpiresAt,
+          deviceHash,
+          ipHash,
+          appVersion: body.device.app_version ?? null,
+        });
+        if (!result.ok) return apiError(result.error, locale);
+
+        const bundle = await issueBundle(result, body.device.id_hash, newRefresh, newRefreshExpiresAt, settings);
+        return json({ ok: true, entitlement: publicEntitlement(result), ...bundle });
+      });
+    },
+
+    /** GET /api/v1/license  (Bearer) — live status + fresh offline licence */
+    async license(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return guard(locale, async () => {
+        const claims = await accessClaims(req);
+        if (!claims) return apiError('unauthorized', locale);
+        const [result, settings] = await Promise.all([
+          repo.sessionEntitlement(claims.sid, await ipHashOf(req)),
+          repo.getSecuritySettings(),
+        ]);
+        if (!result.ok) return apiError(result.error, locale);
+        const offline = await issueOfflineLicense(cfg, result, claims.sid, claims.dih, settings.offlineLicenseHours, now());
+        return json({
+          ok: true,
+          entitlement: publicEntitlement(result),
+          offline_license: offline,
+          check_interval_hours: settings.licenseCheckHours,
+        });
+      });
+    },
+
+    /** POST /api/v1/auth/logout  (Bearer) */
+    async logout(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return guard(locale, async () => {
+        const claims = await accessClaims(req);
+        if (!claims) return apiError('unauthorized', locale);
+        await repo.logout(claims.sid);
+        return json({ ok: true });
+      });
+    },
+
+    /** POST /api/v1/push-token  (Bearer) */
+    async registerPushToken(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return guard(locale, async () => {
+        const claims = await accessClaims(req);
+        if (!claims) return apiError('unauthorized', locale);
+        const parsed = pushTokenSchema.safeParse(await readJson(req));
+        if (!parsed.success) return apiError('invalid_request', locale);
+        const r = await repo.registerDeviceToken(claims.sid, parsed.data.provider, parsed.data.token, parsed.data.locale ?? locale);
+        return r.ok ? json({ ok: true }) : apiError(r.error ?? 'server_error', locale);
+      });
+    },
+
+    /** GET /api/v1/support — public; with a valid Bearer the WhatsApp text includes licence info */
+    async support(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return guard(locale, async () => {
+        const s = await repo.getSupportSettings();
+        let vars = {};
+        const claims = await accessClaims(req);
+        if (claims) {
+          const ent = await repo.sessionEntitlement(claims.sid, null);
+          if (ent.ok) {
+            vars = {
+              license_id: ent.license_id,
+              subscriber_ref: ent.subscriber_ref,
+              subscriber_name: ent.subscriber_name,
+              subscriber_phone: ent.subscriber_phone,
+            };
+          }
+        }
+        const message = buildSupportMessage(s.whatsapp_message, vars);
+        return json({
+          ok: true,
+          support: s,
+          whatsapp_text: message,
+          whatsapp_link: s.whatsapp_number ? whatsappLink(s.whatsapp_number, message) : null,
+        });
+      });
+    },
+
+    // -----------------------------------------------------------------------
+    // Admin endpoints (Supabase admin JWT). Plaintext codes are returned ONCE.
+    // -----------------------------------------------------------------------
+
+    /** POST /api/v1/admin/codes */
+    async adminGenerateCodes(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return withAdmin(req, locale, async (admin) => {
+        const parsed = generateCodesSchema.safeParse(await readJson(req));
+        if (!parsed.success) return apiError('invalid_request', locale);
+        const b = parsed.data;
+
+        if (b.format === 'csv' && !(await admin.hasPermission('codes.export'))) {
+          return apiError('forbidden', locale);
+        }
+
+        let items = await newCodeItems(b.count);
+        let res: { batch_id: string; ids: string[] } | undefined;
+        for (let attempt = 1; !res; attempt++) {
+          try {
+            res = await admin.insertCodes({
+              items: items.map((c) => ({ id: c.id, hash: c.hash, hint: c.hint })),
+              kind: b.kind,
+              planId: b.plan_id,
+              durationDays: b.duration_days ?? null,
+              maxDevices: b.max_devices ?? null,
+              subscriberId: b.subscriber_id ?? null,
+              unusedValidDays: b.unused_valid_days ?? null,
+              keyVersion: currentPepper(cfg.codePeppers).version,
+              note: b.note ?? null,
+            });
+          } catch (err) {
+            // 2^60 code space: a collision is practically impossible, but retry anyway
+            if (err instanceof RepoError && err.code === 'conflict' && attempt < 3) {
+              items = await newCodeItems(b.count);
+              continue;
+            }
+            throw err;
+          }
+        }
+
+        if (b.format === 'csv') {
+          await admin.markCodesExported(res.ids);
+          const rows = items.map((c) => `${c.display},${c.hint},${b.kind},${b.plan_id},${res.batch_id}`);
+          const csv = '\uFEFF' + ['code,hint,kind,plan_id,batch_id', ...rows].join('\r\n') + '\r\n';
+          return new Response(csv, {
+            status: 200,
+            headers: {
+              'content-type': 'text/csv; charset=utf-8',
+              'content-disposition': `attachment; filename="iq-carplay-codes-${res.batch_id.slice(0, 8)}.csv"`,
+              'cache-control': 'no-store',
+            },
+          });
+        }
+
+        return json({
+          ok: true,
+          batch_id: res.batch_id,
+          codes: items.map((c) => ({ id: c.id, code: c.display, hint: c.hint })),
+          notice: 'الأكواد تظهر مرة واحدة فقط ولا تُحفظ كنص واضح. انسخها الآن.',
+        });
+      });
+    },
+
+    /** POST /api/v1/admin/subscribers — create subscriber (+ pending subscription + code) */
+    async adminCreateSubscriber(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return withAdmin(req, locale, async (admin) => {
+        const parsed = createSubscriberSchema.safeParse(await readJson(req));
+        if (!parsed.success) return apiError('invalid_request', locale);
+        const b = parsed.data;
+        const phone = normalizePhone(b.phone);
+        if (!phone) return apiError('invalid_request', locale, { message: 'رقم الهاتف غير صالح' });
+
+        const subscriberId = await admin.createSubscriber({
+          fullName: b.full_name,
+          phone,
+          email: b.email ?? null,
+          governorate: b.governorate ?? null,
+          notes: b.notes ?? null,
+          planId: b.plan_id,
+          maxDevices: b.max_devices ?? null,
+        });
+
+        let code: { id: string; code: string; hint: string } | null = null;
+        if (b.generate_code) {
+          const [c] = await newCodeItems(1);
+          await admin.insertCodes({
+            items: [{ id: c!.id, hash: c!.hash, hint: c!.hint }],
+            kind: b.code_kind,
+            planId: b.plan_id,
+            durationDays: b.duration_days ?? null,
+            maxDevices: b.max_devices ?? null,
+            subscriberId,
+            unusedValidDays: b.unused_valid_days ?? null,
+            keyVersion: currentPepper(cfg.codePeppers).version,
+            note: null,
+          });
+          code = { id: c!.id, code: c!.display, hint: c!.hint };
+        }
+        return json({ ok: true, subscriber_id: subscriberId, code }, 201);
+      });
+    },
+
+    /** POST /api/v1/admin/codes/lookup — find a code's record from its plaintext */
+    async adminLookupCode(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return withAdmin(req, locale, async (admin) => {
+        const parsed = lookupSchema.safeParse(await readJson(req));
+        if (!parsed.success) return apiError('invalid_request', locale);
+        const normalized = normalizeActivationCode(parsed.data.code);
+        if (!isValidActivationCode(normalized)) return apiError('invalid_code_format', locale);
+        const record = await admin.lookupCode(await hashCodeAllVersions(normalized, cfg.codePeppers));
+        return record ? json({ ok: true, code: record }) : apiError('not_found', locale);
+      });
+    },
+  };
+}
+
+export type IQCarPlayApi = ReturnType<typeof createApi>;
