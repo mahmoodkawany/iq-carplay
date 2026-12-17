@@ -609,6 +609,61 @@ export function createApi(deps: ApiDeps) {
       });
     },
 
+    /**
+     * GET /api/v1/content (Bearer) — sections and section items for the app.
+     * Without an active subscription, premium items stay listed but locked and
+     * without playable URLs. Maps and emergency/service numbers are never locked.
+     */
+    async content(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return guard(locale, async () => {
+        const claims = await accessClaims(req);
+        if (!claims) return apiError('unauthorized', locale);
+        const [ent, c] = await Promise.all([repo.sessionEntitlement(claims.sid, null), repo.getAppContent()]);
+        if (!ent.ok) return apiError(ent.error, locale);
+        const access = ent.has_access;
+        const lock = <T extends { is_premium: boolean }>(item: T, strip: (keyof T)[]) => {
+          if (access || !item.is_premium) return { ...item, locked: false };
+          const copy: Record<string, unknown> = { ...item, locked: true };
+          for (const k of strip) copy[k as string] = null;
+          return copy;
+        };
+        return json(
+          {
+            ok: true,
+            has_access: access,
+            status: ent.status,
+            // a locked generic section must not leak its target URL through config
+            sections: c.sections.map((x) => lock(x, ['config'])),
+            channel_categories: c.channel_categories,
+            channels: c.channels.map((x) => lock(x, ['stream_url', 'backup_url', 'audio_url'])),
+            youtube: c.youtube.map((x) => lock(x, ['url', 'youtube_id'])),
+            websites: c.websites.map((x) => lock(x, ['url', 'allowed_hosts'])),
+            radio: c.radio.map((x) => lock(x, ['stream_url', 'backup_url'])),
+            maps: c.maps,
+            service_contacts: c.service_contacts,
+            settings: c.settings,
+            app_version: c.app_version,
+            server_time: now().toISOString(),
+          },
+          200,
+          { 'cache-control': 'private, no-store' },
+        );
+      });
+    },
+
+    /** GET /api/v1/license-key — public Ed25519 key that signs offline licences (the app pins it). */
+    async licenseKey(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return guard(locale, async () =>
+        json(
+          { ok: true, kid: cfg.signingKeyId, alg: 'EdDSA', crv: 'Ed25519', public_key: cfg.signingPublicKeyRaw },
+          200,
+          { 'cache-control': 'public, max-age=3600' },
+        ),
+      );
+    },
+
     /** GET /api/v1/quran — surah list, featured surahs and playable reciters */
     async quranCatalog(req: Request): Promise<Response> {
       const locale = localeOf(req);

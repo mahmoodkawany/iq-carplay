@@ -3,15 +3,17 @@
 ## المرحلة 2 — لوحة التحكم `/admin` ✅
 منجزة ومنشورة على Vercel. التفاصيل في README.
 
-## المرحلة 3 — تطبيق Android
-Expo Development Build + Expo Router + TypeScript، شاشة الافتتاح، شاشة التفعيل، صفحة انتهاء الاشتراك، الصفحة الرئيسية الديناميكية، RTL، ثلاث لغات، الوضع الليلي، Landscape/Portrait، Secure Store، وحدة Kotlin لمفتاح Keystore والتوقيع وANDROID_ID و`elapsedRealtime`، والتحقق دون إنترنت بالمفتاح العام.
+## المرحلة 3 — تطبيق Android ✅ (الكود)
+`apps/mobile`: Expo SDK 58 + Expo Router + TypeScript. التفعيل، صفحة الانتهاء، الصفحة الرئيسية الديناميكية من لوحة التحكم، RTL للعربية والكوردية وLTR للإنجليزية دون إعادة تشغيل، الوضع الليلي/النهاري، Portrait وLandscape (تخطيط جانبي للوحة السيارة)، Secure Store، ووحدة Kotlin (`modules/iqc-device`) لمفتاح Keystore والتوقيع وANDROID_ID و`elapsedRealtime` و`BOOT_COUNT`، والتحقق من الترخيص دون إنترنت بالمفتاح العام المثبّت.
 
-## المرحلة 4 — الخدمات
-القنوات (Media3 ExoPlayer: HLS/DASH/MP4، روابط احتياطية، إعادة اتصال)، YouTube (WebView لصفحة YouTube الرسمية، بدون YouTube Data API)، المواقع (WebView آمن)، القرآن (Quran Foundation عبر الخادم: النص والتلاوة والترجمة الكوردية والتفسير والبحث — جاهز على الخادم)، الراديو، الخرائط (فتح تطبيق الخرائط بـ `geo:`، بدون Google Maps API)، جهات الاتصال (دون رفعها)، الإشعارات (صندوق داخل التطبيق + إشعارات محلية، بدون Firebase).
+**المتبقي:** بناء APK فعلي عبر EAS Build (يحتاج حساب Expo) وتجربته على هاتف.
+
+## المرحلة 4 — الخدمات ✅ (داخل التطبيق)
+القنوات (expo-video = Media3 ExoPlayer: HLS، رابط احتياطي، إعادة تشغيل، صوت فقط، صورة داخل صورة)، YouTube (WebView لموقع YouTube الرسمي، بدون YouTube Data API)، المواقع (WebView مقيّد بالنطاقات المسموحة)، القرآن (البحث عن السورة والقارئ، الترجمة الكوردية، التفسير لكل آية، التلاوة)، الراديو (مشغّل واحد يستمر بين الشاشات وفي الخلفية مع أزرار شاشة القفل)، الخرائط (`geo:` بدون Google Maps API)، جهات الاتصال (تُقرأ على الهاتف فقط)، الإشعارات (صندوق داخل التطبيق + إشعارات محلية + تذكيرات 7/3/1/0، بدون Firebase)، المفضلة، واشتراكي، والإعدادات.
 
 **الخدمة الخارجية الوحيدة ذات API هي Quran Foundation.** أُلغيت Firebase Cloud Messaging وGoogle Maps Platform وYouTube Data API (الترحيل 012).
 
-## المرحلة 5 — السيارة والنشر
+## المرحلة 5 — السيارة والنشر (التالية)
 Media3 `MediaLibraryService` + `MediaSession` للصوت (القرآن والراديو) على Android Auto، و`automotive_app_desc.xml`، وConfig Plugins، والاختبار على DHU ومحاكي Automotive. الفيديو على الهاتف وعلى Android Automotive أثناء الوقوف فقط، دون تجاوز قيود تشتت السائق. ثم EAS Build (APK/AAB) ونشر لوحة التحكم.
 
 مستودع `Shopify/react-native-android-auto` مؤرشف، لذلك الخطة هي Android for Cars App Library + Kotlin مباشرة.

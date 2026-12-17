@@ -60,6 +60,14 @@
 ### `GET /support` (عام، وBearer اختياري)
 إعدادات الدعم، ونص WhatsApp جاهز، ورابط `wa.me`. مع Bearer صالح يتضمن النص رقم المشترك ومعرّف الترخيص (لا يتضمن الكود أبداً).
 
+### `GET /content` — Bearer
+كل ما يعرضه التطبيق من لوحة التحكم: `sections`، `channel_categories`، `channels`، `youtube`، `websites`، `radio`، `maps`، `service_contacts`، الإعدادات العامة، وآخر إصدار Android (`app_version`). يُحفظ في الهاتف للعمل دون إنترنت.
+
+بدون اشتراك فعّال تبقى العناصر المدفوعة ظاهرة مع `locked: true` لكن **بلا روابط**: `stream_url`/`backup_url`/`audio_url` للقنوات، و`url`/`youtube_id` لـ YouTube، و`url`/`allowed_hosts` للمواقع، و`stream_url`/`backup_url` للراديو، و`config` للأقسام المدفوعة. الخرائط وأرقام الطوارئ والخدمات والأقسام المجانية لا تُقفل أبداً.
+
+### `GET /license-key` (عام)
+`{ kid, alg: "EdDSA", crv: "Ed25519", public_key }` — المفتاح العام (32 بايت، base64url) الذي يوقّع الترخيص دون إنترنت. التطبيق يثبّته (pinning) بعد أول جلب، أو يُضمَّن وقت البناء في `EXPO_PUBLIC_LICENSE_PUBLIC_KEY` وهو الأقوى.
+
 ### القرآن الكريم — Bearer، ومن Quran Foundation عبر الخادم فقط
 
 المفاتيح على الخادم فقط. النص يُمرَّر كما هو دون تعديل أو تخزين دائم. يعيد `503 service_unavailable` إذا كان قسم القرآن معطلاً من لوحة التحكم أو المفاتيح غير مضبوطة أو Quran Foundation لا يستجيب.

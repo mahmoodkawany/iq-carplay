@@ -14,6 +14,8 @@
     "build:admin": "pnpm --filter @iq-carplay/admin build",
     "dev:admin": "pnpm --filter @iq-carplay/admin dev",
     "keys:generate": "node scripts/generate-secrets.mjs",
-    "test:e2e": "pnpm build:admin && node packages/api/test/e2e/run-e2e.mjs"
+    "test:e2e": "pnpm build:admin && node packages/api/test/e2e/run-e2e.mjs",
+    "dev:mobile": "pnpm --filter @iq-carplay/mobile start",
+    "bundle:mobile": "pnpm --filter @iq-carplay/mobile bundle:android"
   }
 }

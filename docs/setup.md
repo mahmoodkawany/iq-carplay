@@ -99,3 +99,38 @@ pnpm keys:generate
 - `support_settings`: رقم الدعم، WhatsApp، الرسالة، نص انتهاء الاشتراك، الفترة المجانية ومدتها، مدة السماح، مدة الترخيص دون إنترنت.
 - `app_settings`: حدود محاولات التفعيل، فترة مجانية واحدة لكل جهاز، إلزام توقيع Keystore، إلزام Play Integrity.
 - **قبل الإطلاق:** أدخل أسعار الخطط (كلها 0 حالياً) وأرقام الطوارئ والخدمات (لم تُضف أرقام افتراضية عمداً، فالرقم الخاطئ في الطوارئ خطر).
+
+## 8. تطبيق Android
+
+التطبيق في `apps/mobile` (Expo SDK 58، Development Build وليس Expo Go، لأنه يحتوي وحدة Kotlin خاصة).
+
+### متغيرات البناء (عامة فقط، لا أسرار)
+
+| المتغير | القيمة |
+|---|---|
+| `EXPO_PUBLIC_API_URL` | رابط لوحة التحكم المنشورة، مثل `https://iq-carplay.vercel.app` (هو الافتراضي) |
+| `EXPO_PUBLIC_LICENSE_PUBLIC_KEY` | اختياري ومُستحسن: قيمة `public_key` من `GET /api/v1/license-key` بعد ضبط `IQC_LICENSE_*` في Vercel. عند ضبطه لا يثق التطبيق بأي مفتاح آخر |
+| `EXPO_PUBLIC_LICENSE_KEY_ID` | قيمة `kid` من النقطة نفسها |
+| `EAS_PROJECT_ID` | معرّف مشروع EAS |
+
+### البناء عبر EAS
+
+```bash
+cd apps/mobile
+npx eas-cli login
+npx eas-cli init                      # ينشئ مشروع EAS ويعطي EAS_PROJECT_ID
+npx eas-cli build -p android --profile preview      # APK للتجربة
+npx eas-cli build -p android --profile production   # AAB لـ Google Play
+```
+
+الملفات `android/` و`ios/` لا تُحفظ في المستودع؛ تُولَّد عند البناء (Continuous Native Generation).
+
+### قبل أن يعمل التطبيق مع الخادم
+
+1. ضبط `SUPABASE_SECRET_KEY` و`IQC_*` في Vercel (الخطوة 5 و6).
+2. إيقاف **Vercel Authentication** لنطاق الإنتاج، وإلا لن يصل التطبيق إلى `/api/v1`.
+3. تطبيق الترحيل 012.
+
+### الصلاحيات على Android
+
+الإنترنت، جهات الاتصال (قراءة فقط، على الهاتف فقط)، الإشعارات، التشغيل في الخلفية للصوت. **غير مطلوبة ومحجوبة:** حالة الهاتف، الموقع، الميكروفون، الاتصال المباشر (`CALL_PHONE` — الاتصال يفتح لوحة الاتصال)، كتابة جهات الاتصال، الرسم فوق التطبيقات، التخزين.

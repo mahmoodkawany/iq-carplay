@@ -9,6 +9,7 @@ import {
   type LicensingRepository,
   type PublicSupportSettings,
   type QuranAppSettings,
+  type AppContent,
   type AppNotificationsResult,
   type QuranResource,
   type RedeemParams,
@@ -154,6 +155,45 @@ export class SupabaseLicensingRepository implements LicensingRepository {
       resources: (resources.data ?? []) as QuranResource[],
     };
     this.quranCache = { value, at: Date.now() };
+    return value;
+  }
+
+  private contentCache: { value: AppContent; at: number } | null = null;
+
+  /** Enabled content, cached 60 s: admin changes reach the app within a minute. */
+  async getAppContent(): Promise<AppContent> {
+    if (this.contentCache && Date.now() - this.contentCache.at < 60_000) return this.contentCache.value;
+    const s = this.service;
+    const ordered = (table: string, cols: string) => s.from(table).select(cols).eq('is_enabled', true).order('sort_order');
+    const [sections, cats, channels, youtube, websites, radio, maps, contacts, settings, versions] = await Promise.all([
+      ordered('app_sections', 'id, key, type, title_ar, title_ku, title_en, icon, color, image_url, is_premium, config, min_app_version'),
+      ordered('channel_categories', 'id, slug, name_ar, name_ku, name_en'),
+      ordered('tv_channels', 'id, name_ar, name_ku, name_en, logo_url, category_id, stream_type, stream_url, backup_url, audio_url, is_premium'),
+      ordered('youtube_links', 'id, kind, youtube_id, url, title, description, thumbnail_url, category, is_premium'),
+      ordered('websites', 'id, name, description, url, logo_url, open_mode, allowed_hosts, is_premium'),
+      ordered('radio_stations', 'id, name_ar, name_ku, name_en, logo_url, category, stream_url, backup_url, is_premium'),
+      ordered('map_locations', 'id, name, category, latitude, longitude, address, phone, governorate'),
+      ordered('service_contacts', 'id, name_ar, name_ku, name_en, phone, category, is_emergency, governorate'),
+      s.from('app_settings').select('key, value').eq('is_public', true),
+      s.from('app_versions').select('version_name, version_code, min_supported_code, is_mandatory, download_url, release_notes')
+        .eq('is_active', true).eq('platform', 'android').order('version_code', { ascending: false }).limit(1),
+    ]);
+    for (const r of [sections, cats, channels, youtube, websites, radio, maps, contacts, settings, versions]) {
+      if (r.error) throw new Error(`content: ${r.error.message}`);
+    }
+    const value: AppContent = {
+      sections: (sections.data ?? []) as unknown as AppContent['sections'],
+      channel_categories: (cats.data ?? []) as unknown as AppContent['channel_categories'],
+      channels: (channels.data ?? []) as unknown as AppContent['channels'],
+      youtube: (youtube.data ?? []) as unknown as AppContent['youtube'],
+      websites: (websites.data ?? []) as unknown as AppContent['websites'],
+      radio: (radio.data ?? []) as unknown as AppContent['radio'],
+      maps: (maps.data ?? []) as unknown as AppContent['maps'],
+      service_contacts: (contacts.data ?? []) as unknown as AppContent['service_contacts'],
+      settings: Object.fromEntries(((settings.data ?? []) as { key: string; value: unknown }[]).map((r) => [r.key, r.value])),
+      app_version: ((versions.data ?? [])[0] as AppContent['app_version']) ?? null,
+    };
+    this.contentCache = { value, at: Date.now() };
     return value;
   }
 

@@ -20,6 +20,8 @@ export interface ApiConfig {
   signingKeyId: string;
   signingPrivateKey: CryptoKey;
   signingPublicKey: CryptoKey;
+  /** Raw Ed25519 public key (32 bytes, base64url) — published for the app to verify offline licences. */
+  signingPublicKeyRaw: string;
   accessTtlSeconds: number;
   refreshTtlDays: number;
   masterKeys: MasterKey[];
@@ -69,6 +71,13 @@ export function loadMasterKeys(env: Env = process.env): { version: number; key: 
   return versionedKeys(env, 'IQC_MASTER_KEYS', 32);
 }
 
+/** An Ed25519 SPKI is a fixed 12-byte prefix followed by the 32-byte key. */
+function rawEd25519FromSpkiPem(pemText: string): string {
+  const der = base64ToBytes(pemText.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, ''));
+  if (der.length !== 44) throw new Error('IQC_LICENSE_PUBLIC_KEY: expected an Ed25519 public key');
+  return Buffer.from(der.subarray(12)).toString('base64url');
+}
+
 function pem(env: Env, name: string): string {
   return required(env, name).replace(/\\n/g, '\n');
 }
@@ -100,6 +109,7 @@ export async function loadConfig(env: Env = process.env): Promise<ApiConfig> {
     signingKeyId: env.IQC_LICENSE_KEY_ID?.trim() || 'iqc-1',
     signingPrivateKey: await importPKCS8(pem(env, 'IQC_LICENSE_PRIVATE_KEY'), 'EdDSA'),
     signingPublicKey: await importSPKI(pem(env, 'IQC_LICENSE_PUBLIC_KEY'), 'EdDSA'),
+    signingPublicKeyRaw: rawEd25519FromSpkiPem(pem(env, 'IQC_LICENSE_PUBLIC_KEY')),
     accessTtlSeconds: int(env, 'IQC_ACCESS_TTL_SECONDS', 900, 60, 86400),
     refreshTtlDays: int(env, 'IQC_REFRESH_TTL_DAYS', 90, 1, 365),
     masterKeys: versionedKeys(env, 'IQC_MASTER_KEYS', 32),

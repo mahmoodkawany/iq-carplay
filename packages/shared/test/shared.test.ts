@@ -5,6 +5,7 @@ import {
   evaluateOfflineLicense,
   normalizePhone,
   whatsappLink,
+  withWallClockSeen,
   type OfflineLicenseClaims,
 } from '../src';
 
@@ -66,6 +67,25 @@ describe('offline licence & phone clock tampering', () => {
     const r = evaluateOfflineLicense({ claims: claims(), state, deviceIdHash: 'e'.repeat(64),
       nowWallClockMs: serverNow, nowElapsedRealtimeMs: 1_000_001 });
     expect(r.decision).toBe('wrong_device');
+  });
+
+  it('a changed boot count counts as a reboot even when uptime grew past the recorded value', () => {
+    const booted = clockStateAfterSync(new Date(serverNow).toISOString(), serverNow, 10 * H, undefined, 7);
+    expect(booted.lastBootCount).toBe(7);
+    // rebooted, then 80h of real time passed with 20h of uptime: elapsed alone would say only 10h
+    const r = evaluateOfflineLicense({ claims: claims(), state: booted, deviceIdHash: DEVICE,
+      nowWallClockMs: serverNow + 80 * H, nowElapsedRealtimeMs: 20 * H, nowBootCount: 8 });
+    expect(r.decision).toBe('offline_window_over');
+    expect(r.estimatedServerNowMs).toBe(serverNow + 80 * H);
+    // same boot: the monotonic clock stays authoritative
+    const same = evaluateOfflineLicense({ claims: claims(), state: booted, deviceIdHash: DEVICE,
+      nowWallClockMs: serverNow + 80 * H, nowElapsedRealtimeMs: 20 * H, nowBootCount: 7 });
+    expect(same).toMatchObject({ allowed: true, estimatedServerNowMs: serverNow + 10 * H });
+  });
+
+  it('remembers the highest wall clock seen', () => {
+    expect(withWallClockSeen(state, state.maxWallClockSeenMs + 5).maxWallClockSeenMs).toBe(state.maxWallClockSeenMs + 5);
+    expect(withWallClockSeen(state, 1)).toBe(state);
   });
 
   it('no access when the server said no access', () => {

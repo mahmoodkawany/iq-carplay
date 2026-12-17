@@ -22,6 +22,13 @@ export interface OfflineClockState {
   lastWallClockMs: number;
   /** Highest wall clock value ever observed by the app (ms). */
   maxWallClockSeenMs: number;
+  /**
+   * Android Settings.Global.BOOT_COUNT at that moment (optional). A different
+   * boot count means a reboot even when elapsedRealtime has already grown past
+   * the recorded value (long uptime after a quick reboot would otherwise
+   * under-count the time that passed).
+   */
+  lastBootCount?: number;
 }
 
 export type OfflineDecision =
@@ -48,11 +55,16 @@ export function evaluateOfflineLicense(params: {
   deviceIdHash: string;
   nowWallClockMs: number;
   nowElapsedRealtimeMs: number;
+  /** Current BOOT_COUNT, or undefined/negative when unknown. */
+  nowBootCount?: number;
 }): OfflineEvaluation {
-  const { claims, state, deviceIdHash, nowWallClockMs, nowElapsedRealtimeMs } = params;
+  const { claims, state, deviceIdHash, nowWallClockMs, nowElapsedRealtimeMs, nowBootCount } = params;
+
+  const knownBoot = (n: number | undefined): n is number => typeof n === 'number' && n >= 0;
+  const rebootedByCount = knownBoot(nowBootCount) && knownBoot(state.lastBootCount) && nowBootCount !== state.lastBootCount;
 
   let estimatedServerNowMs: number;
-  if (nowElapsedRealtimeMs >= state.lastElapsedRealtimeMs) {
+  if (!rebootedByCount && nowElapsedRealtimeMs >= state.lastElapsedRealtimeMs) {
     // No reboot since the last sync: monotonic delta is authoritative.
     estimatedServerNowMs = state.lastServerTimeMs + (nowElapsedRealtimeMs - state.lastElapsedRealtimeMs);
   } else {
@@ -88,11 +100,18 @@ export function clockStateAfterSync(
   nowWallClockMs: number,
   nowElapsedRealtimeMs: number,
   previous?: OfflineClockState,
+  nowBootCount?: number,
 ): OfflineClockState {
   return {
     lastServerTimeMs: Date.parse(serverTimeIso),
     lastElapsedRealtimeMs: nowElapsedRealtimeMs,
     lastWallClockMs: nowWallClockMs,
     maxWallClockSeenMs: Math.max(previous?.maxWallClockSeenMs ?? 0, nowWallClockMs),
+    ...(typeof nowBootCount === 'number' && nowBootCount >= 0 ? { lastBootCount: nowBootCount } : {}),
   };
+}
+
+/** Records the highest wall clock seen (call on every evaluation, persist the result). */
+export function withWallClockSeen(state: OfflineClockState, nowWallClockMs: number): OfflineClockState {
+  return nowWallClockMs > state.maxWallClockSeenMs ? { ...state, maxWallClockSeenMs: nowWallClockMs } : state;
 }

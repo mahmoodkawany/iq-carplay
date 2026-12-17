@@ -185,6 +185,45 @@ export interface QuranAppSettings {
   resources: QuranResource[];
 }
 
+/** Everything the app shows on its home screen and in its sections (admin-managed). */
+export interface AppContent {
+  sections: {
+    id: string; key: string; type: string; title_ar: string; title_ku: string | null; title_en: string | null;
+    icon: string; color: string | null; image_url: string | null; is_premium: boolean; config: Record<string, unknown>;
+    min_app_version: number;
+  }[];
+  channel_categories: { id: string; slug: string; name_ar: string; name_ku: string | null; name_en: string | null }[];
+  channels: {
+    id: string; name_ar: string; name_ku: string | null; name_en: string | null; logo_url: string | null; category_id: string | null;
+    stream_type: string; stream_url: string; backup_url: string | null; audio_url: string | null; is_premium: boolean;
+  }[];
+  youtube: {
+    id: string; kind: string; youtube_id: string; url: string; title: string; description: string | null;
+    thumbnail_url: string | null; category: string | null; is_premium: boolean;
+  }[];
+  websites: {
+    id: string; name: string; description: string | null; url: string; logo_url: string | null; open_mode: string;
+    allowed_hosts: string[]; is_premium: boolean;
+  }[];
+  radio: {
+    id: string; name_ar: string; name_ku: string | null; name_en: string | null; logo_url: string | null; category: string | null;
+    stream_url: string; backup_url: string | null; is_premium: boolean;
+  }[];
+  maps: {
+    id: string; name: string; category: string; latitude: number; longitude: number; address: string | null;
+    phone: string | null; governorate: string | null;
+  }[];
+  service_contacts: {
+    id: string; name_ar: string; name_ku: string | null; name_en: string | null; phone: string; category: string;
+    is_emergency: boolean; governorate: string | null;
+  }[];
+  settings: Record<string, unknown>;
+  app_version: {
+    version_name: string; version_code: number; min_supported_code: number; is_mandatory: boolean;
+    download_url: string | null; release_notes: string | null;
+  } | null;
+}
+
 export interface LicensingRepository {
   redeemCode(p: RedeemParams): Promise<DbEntitlementResult>;
   getSessionForRefresh(refreshTokenHash: string): Promise<SessionLookup | null>;
@@ -196,6 +235,8 @@ export interface LicensingRepository {
   getSecuritySettings(): Promise<SecuritySettings>;
   getSupportSettings(): Promise<PublicSupportSettings>;
   getQuranSettings(): Promise<QuranAppSettings>;
+  /** Enabled content for the app (cached briefly by the implementation). */
+  getAppContent(): Promise<AppContent>;
   /** Repository bound to an admin's own JWT (RLS + permission checks apply). */
   forAdmin(accessToken: string, userId: string): AdminRepository;
 }

@@ -9,6 +9,7 @@ import {
   type LicensingRepository,
   type PublicSupportSettings,
   type QuranAppSettings,
+  type AppContent,
   type AppNotificationsResult,
   type RedeemParams,
   type RefreshParams,
@@ -134,6 +135,29 @@ export class PgLicensingRepository implements LicensingRepository {
        ) as result
   from (select 1) one left join public.quran_settings q on true`,
     );
+  }
+
+  async getAppContent(): Promise<AppContent> {
+    const rows = async (sql: string) => (await this.pool.query(sql)).rows;
+    const ordered = (table: string, cols: string) => rows(`select ${cols} from public.${table} where is_enabled order by sort_order`);
+    const [sections, cats, channels, youtube, websites, radio, maps, contacts, settings, versions] = await Promise.all([
+      ordered('app_sections', 'id, key, type, title_ar, title_ku, title_en, icon, color, image_url, is_premium, config, min_app_version'),
+      ordered('channel_categories', 'id, slug, name_ar, name_ku, name_en'),
+      ordered('tv_channels', 'id, name_ar, name_ku, name_en, logo_url, category_id, stream_type, stream_url, backup_url, audio_url, is_premium'),
+      ordered('youtube_links', 'id, kind, youtube_id, url, title, description, thumbnail_url, category, is_premium'),
+      ordered('websites', 'id, name, description, url, logo_url, open_mode, allowed_hosts, is_premium'),
+      ordered('radio_stations', 'id, name_ar, name_ku, name_en, logo_url, category, stream_url, backup_url, is_premium'),
+      ordered('map_locations', 'id, name, category, latitude, longitude, address, phone, governorate'),
+      ordered('service_contacts', 'id, name_ar, name_ku, name_en, phone, category, is_emergency, governorate'),
+      rows(`select key, value from public.app_settings where is_public`),
+      rows(`select version_name, version_code, min_supported_code, is_mandatory, download_url, release_notes
+              from public.app_versions where is_active and platform = 'android' order by version_code desc limit 1`),
+    ]);
+    return {
+      sections, channel_categories: cats, channels, youtube, websites, radio, maps, service_contacts: contacts,
+      settings: Object.fromEntries(settings.map((r: { key: string; value: unknown }) => [r.key, r.value])),
+      app_version: versions[0] ?? null,
+    } as AppContent;
   }
 
   forAdmin(_token: string, userId: string): AdminRepository {
