@@ -88,7 +88,7 @@ pnpm keys:generate
 
 | | |
 |---|---|
-| Supabase | `foquwtxoscvyzluthpnr` (eu-central-1)، الترحيلات الـ11 مطبّقة |
+| Supabase | `foquwtxoscvyzluthpnr` (eu-central-1)، الترحيلات الـ12 مطبّقة |
 | Vercel | `iq-carplay` ← https://iq-carplay.vercel.app، Root Directory `apps/admin`، ينشر تلقائياً من `main` |
 | مضبوط في Vercel | `NEXT_PUBLIC_SUPABASE_URL`، `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`، `IQC_TRUSTED_IP_HEADER` |
 | المدير العام | `mahmoodkawane@gmail.com` |
@@ -129,7 +129,6 @@ npx eas-cli build -p android --profile production   # AAB لـ Google Play
 
 1. ضبط `SUPABASE_SECRET_KEY` و`IQC_*` في Vercel (الخطوة 5 و6).
 2. إيقاف **Vercel Authentication** لنطاق الإنتاج، وإلا لن يصل التطبيق إلى `/api/v1`.
-3. تطبيق الترحيل 012.
 
 ### الصلاحيات على Android
 

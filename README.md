@@ -64,7 +64,7 @@ packages/
   shared/           صيغة الأكواد، أنواع API، رسائل الأخطاء (عربي/كوردي/إنجليزي)، منطق الترخيص دون إنترنت
   api/              منطق الترخيص على الخادم: تشفير، رموز، معالجات HTTP، مستودع Supabase
   android-auto/     وحدات Kotlin لـ Android Auto — المرحلة 5
-supabase/migrations 12 ملف ترحيل SQL بالترتيب (012 بانتظار التطبيق)
+supabase/migrations 12 ملف ترحيل SQL بالترتيب (كلها مطبّقة على Supabase)
 scripts/            generate-secrets.mjs
 docs/               الوثائق
 ```

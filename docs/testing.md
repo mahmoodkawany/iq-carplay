@@ -9,7 +9,7 @@ pnpm --filter @iq-carplay/admin build
 node packages/api/test/e2e/run-e2e.mjs     # 13 خطوة HTTP كاملة
 ```
 
-تبدأ الاختبارات خادم **PostgreSQL 17 حقيقياً** (`embedded-postgres`)، وتحمّل بديلاً مبسطاً لما يوفره Supabase (الأدوار `anon` / `authenticated` / `service_role`، و`auth.users`، و`auth.uid()`، وصلاحيات Supabase الافتراضية الواسعة)، ثم تطبّق ملفات الترحيل الـ11 نفسها التي ستُطبق في الإنتاج. كل استدعاء يعمل بالدور نفسه الذي يستخدمه PostgREST (`SET ROLE` + JWT claims)، لذلك تُختبر RLS والصلاحيات فعلياً.
+تبدأ الاختبارات خادم **PostgreSQL 17 حقيقياً** (`embedded-postgres`)، وتحمّل بديلاً مبسطاً لما يوفره Supabase (الأدوار `anon` / `authenticated` / `service_role`، و`auth.users`، و`auth.uid()`، وصلاحيات Supabase الافتراضية الواسعة)، ثم تطبّق ملفات الترحيل الـ12 نفسها التي ستُطبق في الإنتاج. كل استدعاء يعمل بالدور نفسه الذي يستخدمه PostgREST (`SET ROLE` + JWT claims)، لذلك تُختبر RLS والصلاحيات فعلياً.
 
 ## النتيجة الحالية (17 ديسمبر 2026)
 
