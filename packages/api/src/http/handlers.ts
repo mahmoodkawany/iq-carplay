@@ -76,7 +76,9 @@ const activateSchema = z.object({
   code: z.string().min(1).max(40),
   device: deviceSchema,
   public_key: base64ish.min(60).max(400).optional(),
-  timestamp: z.number().int().positive().optional(),
+  // not .int(): app versions up to 1.1.0 can send a fraction (server-offset averaging); the
+  // signature covers the exact number sent, so it is verified as is
+  timestamp: z.number().positive().finite().optional(),
   signature: base64ish.min(60).max(200).optional(),
   integrity_token: z.string().min(10).max(10000).optional(),
 });
@@ -85,7 +87,9 @@ type ActivateBody = z.infer<typeof activateSchema>;
 const refreshSchema = z.object({
   refresh_token: z.string().regex(/^[A-Za-z0-9_-]{40,64}$/),
   device: z.object({ id_hash: hex64, app_version: z.string().max(40).optional() }),
-  timestamp: z.number().int().positive().optional(),
+  // not .int(): app versions up to 1.1.0 can send a fraction (server-offset averaging); the
+  // signature covers the exact number sent, so it is verified as is
+  timestamp: z.number().positive().finite().optional(),
   signature: base64ish.min(60).max(200).optional(),
 });
 

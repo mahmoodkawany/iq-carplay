@@ -263,7 +263,7 @@ export function reevaluate(): void {
 }
 
 function serverAlignedNow(): number {
-  return Date.now() + (serverOffset() ?? 0);
+  return Math.round(Date.now() + (serverOffset() ?? 0));
 }
 
 async function proofFor(purpose: 'activate' | 'renew', idHash: string) {

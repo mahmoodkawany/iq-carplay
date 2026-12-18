@@ -133,6 +133,21 @@ describe('activation', () => {
     expect((await refresh(a, first.body.refresh_token)).body.error).toBe('session_revoked');
   });
 
+  it('accepts a signed timestamp with a fraction (app 1.0/1.1 server-offset rounding)', async () => {
+    const [code] = await generateCodes(ctx, superAdmin.token, { plan: 'annual' });
+    const d = await TestDevice.withKeystoreKey();
+    const ts = Date.now() + 0.5;
+    const r = await activate(ctx, d, code!, { timestamp: ts, public_key: d.publicKeyB64,
+      signature: await d.sign(activationSigningMessage('activate', ts, d.idHash, d.publicKeyB64!)) });
+    expect(r.body.ok).toBe(true);
+    const rts = Date.now() + 0.5;
+    const again = await refresh(d, r.body.refresh_token, {
+      timestamp: rts,
+      signature: await d.sign(refreshSigningMessage(rts, d.idHash, await sha256Hex(r.body.refresh_token))),
+    });
+    expect(again.body.ok).toBe(true);
+  });
+
   it('device phone clock is irrelevant: a signed request with a wildly wrong timestamp gets server-time dates', async () => {
     const [code] = await generateCodes(ctx, superAdmin.token, { plan: 'annual' });
     const d = await TestDevice.withKeystoreKey();

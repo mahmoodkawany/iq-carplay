@@ -28,7 +28,8 @@ let serverOffsetMs: number | null = null;
 export function noteServerTime(serverIso: string | undefined | null, sentAt: number, receivedAt: number): void {
   if (!serverIso) return;
   const server = Date.parse(serverIso);
-  if (Number.isFinite(server)) serverOffsetMs = server - (sentAt + receivedAt) / 2;
+  // whole milliseconds: the server once required integer timestamps (signed requests)
+  if (Number.isFinite(server)) serverOffsetMs = Math.round(server - (sentAt + receivedAt) / 2);
 }
 export function serverOffset(): number | null {
   return serverOffsetMs;
