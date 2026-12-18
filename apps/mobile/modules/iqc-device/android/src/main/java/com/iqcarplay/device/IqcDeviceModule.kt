@@ -10,7 +10,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.iqcarplay.device.car.CarArt
 import com.iqcarplay.device.car.CarCatalogStore
+import com.iqcarplay.device.car.LocalMusic
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -20,6 +22,8 @@ import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
+import org.json.JSONArray
+import org.json.JSONObject
 
 private const val ANDROID_KEYSTORE = "AndroidKeyStore"
 
@@ -109,6 +113,36 @@ class IqcDeviceModule : Module() {
 
     AsyncFunction("clearCarCatalog") {
       CarCatalogStore.clear(context)
+    }
+
+    /** Android permission that unlocks the phone's music (READ_MEDIA_AUDIO on Android 13+). */
+    Function("musicPermission") {
+      LocalMusic.permission()
+    }
+
+    /** The phone's songs as JSON (empty without the permission); covers come from CarArtProvider. */
+    AsyncFunction("listSongs") {
+      val list = JSONArray()
+      for (s in LocalMusic.songs(context)) {
+        list.put(
+          JSONObject()
+            .put("id", s.id.toString())
+            .put("title", s.title)
+            .put("artist", s.artist ?: JSONObject.NULL)
+            .put("album", s.album ?: JSONObject.NULL)
+            .put("albumId", s.albumId.toString())
+            .put("durationMs", s.durationMs)
+            .put("uri", s.uri.toString())
+            .put("art", CarArt.uri(context, "album", "vivid", s.albumId.toString()).toString()),
+        )
+      }
+      list.toString()
+    }
+
+    /** Music access changed or files were added: re-read the library and refresh the car. */
+    Function("musicChanged") {
+      LocalMusic.invalidate()
+      CarCatalogStore.changed()
     }
 
     /** true when the private key lives in a TEE or StrongBox. */

@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <!-- the phone's own music (MP3 etc.) for the app's music player and the car's "My music" -->
+  <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
 
   <application>
     <!-- Android Auto finds the app through this media library service -->
@@ -13,6 +15,12 @@
         <action android:name="android.media.browse.MediaBrowserService" />
       </intent-filter>
     </service>
+
+    <!-- car artwork (Android Auto only reads local images): generated tiles, logos, album covers -->
+    <provider
+        android:name="com.iqcarplay.device.car.CarArtProvider"
+        android:authorities="${applicationId}.iqcart"
+        android:exported="true" />
 
     <!-- created before Application.onCreate: installs the crash recorder as early as possible -->
     <provider

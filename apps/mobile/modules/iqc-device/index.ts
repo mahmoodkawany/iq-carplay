@@ -17,6 +17,9 @@ interface IqcDeviceNative {
   isHardwareBacked(alias: string): boolean;
   setCarCatalog(json: string): Promise<void>;
   clearCarCatalog(): Promise<void>;
+  musicPermission(): string;
+  listSongs(): Promise<string>;
+  musicChanged(): void;
   lastCrash(): string | null;
   clearCrash(): void;
   showCrash(text: string): void;
@@ -82,4 +85,36 @@ export function lastCrash(): string | null {
 
 export function clearCrash(): void {
   if (native) native.clearCrash();
+}
+
+/** A song stored on the phone (MediaStore). */
+export interface PhoneSong {
+  id: string;
+  title: string;
+  artist: string | null;
+  album: string | null;
+  albumId: string;
+  durationMs: number;
+  /** content:// URI the player can open */
+  uri: string;
+  /** album cover (content://), drawn tile when the album has none */
+  art: string;
+}
+
+/** Android permission for the phone's music, or null where there is no native module. */
+export function musicPermission(): string | null {
+  return native ? native.musicPermission() : null;
+}
+
+export async function listSongs(): Promise<PhoneSong[]> {
+  if (!native) return [];
+  try {
+    return JSON.parse(await native.listSongs()) as PhoneSong[];
+  } catch {
+    return [];
+  }
+}
+
+export function musicChanged(): void {
+  if (native) native.musicChanged();
 }

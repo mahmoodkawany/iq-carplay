@@ -11,7 +11,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: 'IQ CarPlay',
   slug: 'iq-carplay',
   scheme: 'iqcarplay',
-  version: '1.0.0',
+  version: '1.1.0',
   orientation: 'default',
   userInterfaceStyle: 'automatic',
   icon: './assets/icon.png',
@@ -21,7 +21,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   web: { bundler: 'metro', output: 'single' },
   android: {
     package: 'com.iqcarplay.app',
-    versionCode: 1,
+    versionCode: 2,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-foreground.png',
       monochromeImage: './assets/adaptive-monochrome.png',
@@ -47,6 +47,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'android.permission.WRITE_CONTACTS',
       'android.permission.SYSTEM_ALERT_WINDOW',
       'android.permission.READ_EXTERNAL_STORAGE',
+      // the phone's music for the app's player and the car's "My music"
+      'android.permission.READ_MEDIA_AUDIO',
       'android.permission.WRITE_EXTERNAL_STORAGE',
     ],
   },

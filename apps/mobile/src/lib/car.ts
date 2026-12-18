@@ -53,6 +53,7 @@ export async function writeCarCatalog(): Promise<void> {
       reciterAudio,
       preferredReciter: prefsStore.get().reciterId,
       favorites: favoritesStore.get(),
+      car: prefsStore.get().car,
       now: { wall: Date.now(), elapsed: IqcDevice.elapsedRealtime(), boot: IqcDevice.bootCount() },
     });
     const key = carSnapshotKey(snapshot);

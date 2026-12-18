@@ -20,7 +20,30 @@ internal data class CarStream(
   val subtitle: String?,
   val urls: List<String>,
   val premium: Boolean,
+  /** https logo shown on the car artwork, when the admin set one */
+  val logo: String? = null,
+  /** heading the car groups stations under */
+  val group: String? = null,
 )
+
+/**
+ * How the car looks, chosen in the phone app's settings.
+ *  - theme: CarTheme name; tabs: up to four of home/quran/radio/tv/music/favorites/recent
+ *  - grid: long lists (stations, surahs, albums) as tiles instead of rows
+ *  - logos: station logos instead of generated tiles; latinDigits: surah numbers 1-114
+ */
+internal data class CarPrefs(
+  val theme: String = CarTheme.DEFAULT,
+  val tabs: List<String> = DEFAULT_TABS,
+  val grid: Boolean = true,
+  val logos: Boolean = true,
+  val latinDigits: Boolean = false,
+) {
+  companion object {
+    val ALL_TABS = listOf("home", "quran", "radio", "tv", "music", "favorites", "recent")
+    val DEFAULT_TABS = listOf("home", "quran", "radio", "music")
+  }
+}
 
 internal data class CarChapter(val n: Int, val title: String, val subtitle: String?)
 
@@ -38,6 +61,7 @@ internal class CarCatalog(
   val chapters: List<CarChapter>,
   val reciters: List<CarReciter>,
   val favorites: List<CarFavorite>,
+  val car: CarPrefs,
   private val writtenWall: Long,
   private val writtenElapsed: Long,
   private val bootCount: Int,
@@ -99,11 +123,29 @@ internal class CarCatalog(
           val id = str(f, "id") ?: return@mapNotNull null
           CarFavorite(kind, id, f.optString("title", id))
         },
+        car = prefs(o.optJSONObject("car"), o.optString("locale")),
         writtenWall = o.optLong("written_wall"),
         writtenElapsed = o.optLong("written_elapsed"),
         bootCount = o.optInt("boot_count", -1),
         validUntilWall = if (o.isNull("valid_until_wall")) null else o.optLong("valid_until_wall"),
         validUntilElapsed = if (o.isNull("valid_until_elapsed")) null else o.optLong("valid_until_elapsed"),
+      )
+    }
+
+    private fun prefs(p: JSONObject?, locale: String): CarPrefs {
+      val tabs = mutableListOf<String>()
+      p?.optJSONArray("tabs")?.let { a ->
+        for (i in 0 until a.length()) {
+          val t = a.optString(i)
+          if (t in CarPrefs.ALL_TABS && t !in tabs) tabs.add(t)
+        }
+      }
+      return CarPrefs(
+        theme = CarTheme.normalize(p?.let { str(it, "theme") }),
+        tabs = if (tabs.isEmpty()) CarPrefs.DEFAULT_TABS else tabs.take(4),
+        grid = p?.optString("layout", "grid") != "list",
+        logos = p?.optBoolean("logos", true) ?: true,
+        latinDigits = locale == "en",
       )
     }
 
@@ -129,7 +171,8 @@ internal class CarCatalog(
           if (url.startsWith("https://") || url.startsWith("http://")) urls.add(url)
         }
       }
-      if (urls.isEmpty()) null else CarStream(id, s.optString("title", id), str(s, "subtitle"), urls, s.optBoolean("premium", true))
+      val logo = str(s, "logo")?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+      if (urls.isEmpty()) null else CarStream(id, s.optString("title", id), str(s, "subtitle"), urls, s.optBoolean("premium", true), logo, str(s, "group"))
     }
 
     /** Arabic / Kurdish / Latin folding for voice search. */
@@ -177,6 +220,11 @@ internal object CarCatalogStore {
     } catch (e: Exception) {
       null
     }
+  }
+
+  /** Something outside the catalogue changed (e.g. music access was granted): refresh the car. */
+  fun changed() {
+    main.post { onChange?.invoke() }
   }
 
   fun clear(context: Context) {

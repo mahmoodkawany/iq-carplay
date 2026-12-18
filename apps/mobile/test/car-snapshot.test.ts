@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_CAR } from '../src/lib/carTheme';
 import { buildCarSnapshot, carSnapshotKey, premiumWindowMs, type CarSnapshotInput } from '../src/lib/carSnapshot';
 import type { LicenseView } from '../src/lib/license';
 import type { AppContent, QuranCatalog } from '../src/lib/types';
@@ -51,17 +52,28 @@ function input(over: Partial<CarSnapshotInput> = {}): CarSnapshotInput {
     reciterAudio: { rc1: { 1: 'https://cdn.example/1.mp3', 36: 'https://cdn.example/36.mp3', 2: 'http://insecure/2.mp3' } },
     preferredReciter: null,
     favorites: [{ kind: 'radio', id: 'free', title: 'إذاعة القرآن' }, { kind: 'website', id: 'w', title: 'w' }, { kind: 'surah', id: '36', title: 'يس' }],
+    car: DEFAULT_CAR,
     now: { wall: 1_000_000, elapsed: 50_000, boot: 4 },
     ...over,
   };
 }
 
 describe('Android Auto catalogue', () => {
+  it('carries the car look, station logos and category headings', () => {
+    const car = { theme: 'emerald' as const, tabs: ['music' as const, 'home' as const], layout: 'list' as const, logos: false };
+    const s = buildCarSnapshot(input({ car }));
+    expect(s.car).toEqual(car);
+    expect(s.locale).toBe('ar');
+    expect(s.radio.find((r) => r.id === 'free')).toMatchObject({ group: 'ديني', logo: null });
+    expect(s.labels.music).toBe('موسيقاي');
+    expect(s.labels.continue).toBe('تابع الاستماع');
+  });
+
   it('with access: radio, TV as audio, Quran with https recitations, favourites; never video pages or websites', () => {
     const s = buildCarSnapshot(input());
     expect(s.radio.map((r) => r.id)).toEqual(['free', 'paid']);
     expect(s.radio[0]).toMatchObject({ urls: ['https://r.example/q.mp3', 'https://r.example/q2.mp3'], premium: false, title: 'إذاعة القرآن' });
-    expect(s.tv).toEqual([{ id: 'rudaw', title: 'روداو', subtitle: null, urls: ['https://live.rudaw.net/hls/rudaw-tv/stream_1080p.m3u8'], premium: true }]);
+    expect(s.tv).toEqual([{ id: 'rudaw', title: 'روداو', subtitle: null, urls: ['https://live.rudaw.net/hls/rudaw-tv/stream_1080p.m3u8'], premium: true, logo: null, group: null }]);
     expect(s.quran.reciters).toEqual([{ id: 'rc1', name: 'العفاسي', audio: { 1: 'https://cdn.example/1.mp3', 36: 'https://cdn.example/36.mp3' } }]);
     expect(s.quran.featured).toEqual([36]);
     expect(s.quran.chapters[0]).toMatchObject({ n: 1, title: 'الفاتحة' });

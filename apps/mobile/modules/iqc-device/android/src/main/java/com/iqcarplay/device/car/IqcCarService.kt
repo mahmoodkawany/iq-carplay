@@ -2,11 +2,13 @@ package com.iqcarplay.device.car
 
 import android.app.PendingIntent
 import android.content.ContentResolver
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -27,17 +29,23 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.iqcarplay.device.R
 
 /**
- * Android Auto: radio, Holy Quran recitation, TV channel audio and favourites as a
- * media (audio) app — the category Android Auto allows while driving. Video and web
- * pages are deliberately not offered to the car.
+ * Android Auto: every IQ CarPlay service the car allows while driving — Holy Quran, radio,
+ * TV channel audio, the phone's own music, favourites and recently played — as a media
+ * (audio) app. Video and web pages are deliberately not offered to the car.
  *
- * Content comes from the phone app's catalogue (CarCatalogStore); premium items are
- * listed and played only while the signed licence window is valid.
+ * Layout: up to four tabs chosen in the phone's settings (default Home, Quran, Radio, My
+ * music). "Home" shows "Continue listening" and a tile for every service. All artwork is
+ * drawn on the phone in the chosen theme (CarArt, served by CarArtProvider).
+ *
+ * Content comes from the phone app's catalogue (CarCatalogStore); premium items (and the
+ * music player) are listed and played only while the signed licence window is valid.
  */
 class IqcCarService : MediaLibraryService() {
   private var session: MediaLibrarySession? = null
   private lateinit var player: ExoPlayer
   private val main = Handler(Looper.getMainLooper())
+  private var musicObserver: ContentObserver? = null
+  @Volatile private var rootLimit = 4
 
   /** mediaId → candidate URLs (primary, then backups) for the items in the current queue */
   private val urlsById = HashMap<String, List<String>>()
@@ -69,6 +77,13 @@ class IqcCarService : MediaLibraryService() {
       override fun onPlayerError(error: PlaybackException) {
         tryBackupUrl()
       }
+
+      override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        val id = mediaItem?.mediaId?.takeIf { it.isNotEmpty() } ?: return
+        CarRecents.add(this@IqcCarService, recentKey(id))
+        session?.notifyChildrenChanged(RECENT, Int.MAX_VALUE, null)
+        session?.notifyChildrenChanged(HOME, Int.MAX_VALUE, null)
+      }
     })
 
     val builder = MediaLibrarySession.Builder(this, player, LibraryCallback())
@@ -81,14 +96,25 @@ class IqcCarService : MediaLibraryService() {
 
     CarCatalogStore.onChange = {
       searchResults.clear()
-      session?.let { s ->
-        val c = catalog()
-        for (id in listOf(ROOT, RADIO, TV, QURAN, QURAN_FEATURED, QURAN_ALL, QURAN_RECITERS, FAVORITES)) {
-          s.notifyChildrenChanged(id, children(c, id)?.size ?: 0, null)
-        }
-      }
+      notifyEverything()
       enforceLicence()
     }
+    musicObserver = object : ContentObserver(main) {
+      override fun onChange(selfChange: Boolean) {
+        LocalMusic.invalidate()
+        searchResults.clear()
+        for (id in listOf(MUSIC, MUSIC_SONGS, MUSIC_ALBUMS, MUSIC_ARTISTS, HOME, RECENT)) {
+          session?.notifyChildrenChanged(id, Int.MAX_VALUE, null)
+        }
+      }
+    }.also {
+      try {
+        contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, it)
+      } catch (e: Exception) {
+        // no music provider on this device: the music tab simply stays empty
+      }
+    }
+    Thread { CarArt.prune(this) }.start()
     main.postDelayed(watchdog, 30_000)
   }
 
@@ -97,12 +123,21 @@ class IqcCarService : MediaLibraryService() {
   override fun onDestroy() {
     main.removeCallbacks(watchdog)
     CarCatalogStore.onChange = null
+    musicObserver?.let { contentResolver.unregisterContentObserver(it) }
+    musicObserver = null
     session?.let {
       it.player.release()
       it.release()
     }
     session = null
     super.onDestroy()
+  }
+
+  private fun notifyEverything() {
+    val s = session ?: return
+    for (id in listOf(ROOT, HOME, RADIO, TV, QURAN, QURAN_ALL, QURAN_RECITERS, QURAN_FEATURED, FAVORITES, RECENT, MUSIC, MUSIC_SONGS, MUSIC_ALBUMS, MUSIC_ARTISTS)) {
+      s.notifyChildrenChanged(id, Int.MAX_VALUE, null)
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -121,6 +156,9 @@ class IqcCarService : MediaLibraryService() {
   private fun quranVisible(c: CarCatalog, allowed: Boolean) =
     (!c.quranPremium || allowed) && c.chapters.isNotEmpty() && c.reciters.any { it.audio.isNotEmpty() }
 
+  /** The phone's music is part of the subscription, like the other premium services. */
+  private fun musicVisible(allowed: Boolean) = allowed
+
   /** Stops premium playback the moment the licence window closes. */
   private fun enforceLicence() {
     val c = catalog()
@@ -129,7 +167,7 @@ class IqcCarService : MediaLibraryService() {
     if (current in premiumIds && !allowed) {
       player.stop()
       player.clearMediaItems()
-      session?.notifyChildrenChanged(ROOT, root(c).size, null)
+      notifyEverything()
     }
   }
 
@@ -145,9 +183,10 @@ class IqcCarService : MediaLibraryService() {
   }
 
   // ---------------------------------------------------------------------------
-  // media items
+  // artwork
   // ---------------------------------------------------------------------------
 
+  /** Monochrome glyph from resources (tab icons). */
   private fun icon(res: Int): Uri =
     Uri.Builder()
       .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
@@ -156,28 +195,66 @@ class IqcCarService : MediaLibraryService() {
       .appendPath(resources.getResourceEntryName(res))
       .build()
 
-  private fun folder(id: String, title: String, iconRes: Int, grid: Boolean = false, subtitle: String? = null): MediaItem {
-    val extras = Bundle().apply {
-      putInt(CONTENT_STYLE_PLAYABLE, if (grid) STYLE_GRID else STYLE_LIST)
-      putInt(CONTENT_STYLE_BROWSABLE, STYLE_LIST)
-    }
-    return MediaItem.Builder()
-      .setMediaId(id)
-      .setMediaMetadata(
-        MediaMetadata.Builder()
-          .setTitle(title)
-          .setSubtitle(subtitle)
-          .setIsBrowsable(true)
-          .setIsPlayable(false)
-          .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
-          .setArtworkUri(icon(iconRes))
-          .setExtras(extras)
-          .build(),
-      )
-      .build()
+  private fun svcArt(c: CarCatalog?, key: String): Uri = CarArt.uri(this, "svc", CarTheme.normalize(c?.car?.theme), key)
+
+  private fun seedArt(c: CarCatalog, key: String, seedText: String): Uri =
+    CarArt.uri(this, "seed", c.car.theme, key, CarArt.seed(seedText).toString())
+
+  private fun surahArt(c: CarCatalog, n: Int): Uri =
+    CarArt.uri(this, "surah", c.car.theme, if (c.car.latinDigits) "l" else "a", n.toString())
+
+  private fun streamArt(c: CarCatalog, kind: String, s: CarStream): Uri {
+    val logo = s.logo
+    return if (c.car.logos && logo != null) CarArt.uri(this, "logo", c.car.theme, kind, s.id, CarArt.hash(logo))
+    else seedArt(c, kind, s.id)
   }
 
-  private fun playable(id: String, title: String, subtitle: String?, iconRes: Int, live: Boolean, uri: String? = null): MediaItem {
+  private fun albumArt(c: CarCatalog, albumId: Long): Uri = CarArt.uri(this, "album", c.car.theme, albumId.toString())
+
+  // ---------------------------------------------------------------------------
+  // media items
+  // ---------------------------------------------------------------------------
+
+  private fun hints(group: String? = null, browsable: Int? = null, playable: Int? = null): Bundle = Bundle().apply {
+    if (group != null) putString(GROUP_TITLE, group)
+    if (browsable != null) putInt(CONTENT_STYLE_BROWSABLE, browsable)
+    if (playable != null) putInt(CONTENT_STYLE_PLAYABLE, playable)
+  }
+
+  private fun folder(
+    id: String,
+    title: String,
+    art: Uri,
+    subtitle: String? = null,
+    group: String? = null,
+    browsable: Int = STYLE_LIST,
+    playable: Int = STYLE_LIST,
+    type: Int = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+  ): MediaItem = MediaItem.Builder()
+    .setMediaId(id)
+    .setMediaMetadata(
+      MediaMetadata.Builder()
+        .setTitle(title)
+        .setSubtitle(subtitle)
+        .setIsBrowsable(true)
+        .setIsPlayable(false)
+        .setMediaType(type)
+        .setArtworkUri(art)
+        .setExtras(hints(group, browsable, playable))
+        .build(),
+    )
+    .build()
+
+  private fun playable(
+    id: String,
+    title: String,
+    subtitle: String?,
+    art: Uri,
+    type: Int,
+    uri: String? = null,
+    group: String? = null,
+    album: String? = null,
+  ): MediaItem {
     val builder = MediaItem.Builder()
       .setMediaId(id)
       .setMediaMetadata(
@@ -185,40 +262,98 @@ class IqcCarService : MediaLibraryService() {
           .setTitle(title)
           .setSubtitle(subtitle)
           .setArtist(subtitle)
+          .setAlbumTitle(album)
           .setIsBrowsable(false)
           .setIsPlayable(true)
-          .setMediaType(if (live) MediaMetadata.MEDIA_TYPE_RADIO_STATION else MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER)
-          .setArtworkUri(icon(iconRes))
+          .setMediaType(type)
+          .setArtworkUri(art)
+          .setExtras(hints(group))
           .build(),
       )
     if (uri != null) builder.setUri(uri)
     return builder.build()
   }
 
-  private fun streamItem(prefix: String, s: CarStream, c: CarCatalog, withUri: Boolean): MediaItem {
-    val iconRes = if (prefix == TV_PREFIX) R.drawable.iqc_car_tv else R.drawable.iqc_car_radio
-    return playable("$prefix${s.id}", s.title, s.subtitle ?: c.label("live", "Live"), iconRes, true, if (withUri) s.urls.first() else null)
+  private fun listStyle(c: CarCatalog) = if (c.car.grid) STYLE_GRID else STYLE_LIST
+
+  private fun streamItem(prefix: String, s: CarStream, c: CarCatalog, withUri: Boolean, group: String? = null): MediaItem {
+    val kind = if (prefix == TV_PREFIX) "tv" else "radio"
+    return playable(
+      "$prefix${s.id}", s.title, s.subtitle ?: c.label("live", "Live"), streamArt(c, kind, s),
+      MediaMetadata.MEDIA_TYPE_RADIO_STATION, if (withUri) s.urls.first() else null, group,
+    )
   }
 
-  private fun surahItem(c: CarCatalog, r: CarReciter, n: Int, withUri: Boolean): MediaItem? {
+  private fun surahItem(c: CarCatalog, r: CarReciter, n: Int, withUri: Boolean, group: String? = null): MediaItem? {
     val url = r.audio[n] ?: return null
-    val ch = c.chapter(n)
-    val title = ch?.title ?: n.toString()
-    return playable("$QURAN_PREFIX${r.id}/$n", title, r.name, R.drawable.iqc_car_quran, false, if (withUri) url else null)
+    val title = c.chapter(n)?.title ?: n.toString()
+    return playable("$QURAN_PREFIX${r.id}/$n", title, r.name, surahArt(c, n), MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER, if (withUri) url else null, group)
+  }
+
+  private fun songItem(c: CarCatalog, s: Song, context: String, withUri: Boolean, group: String? = null): MediaItem =
+    playable(
+      "$MUSIC_PREFIX$context/${s.id}", s.title, s.artist ?: c.label("unknown_artist", "Unknown artist"), albumArt(c, s.albumId),
+      MediaMetadata.MEDIA_TYPE_MUSIC, if (withUri) s.uri.toString() else null, group, s.album,
+    )
+
+  /** Streams with a heading per group (categories), kept in one block each as Android Auto requires. */
+  private fun groupedStreams(prefix: String, list: List<CarStream>, c: CarCatalog): List<MediaItem> {
+    val groups = list.map { it.group }.distinct()
+    if (groups.size < 2) return list.map { streamItem(prefix, it, c, false) }
+    val other = c.label("other", "Other")
+    return groups.flatMap { g -> list.filter { it.group == g }.map { streamItem(prefix, it, c, false, g ?: other) } }
+  }
+
+  // ---------------------------------------------------------------------------
+  // the tree
+  // ---------------------------------------------------------------------------
+
+  private fun tab(c: CarCatalog, key: String, allowed: Boolean): MediaItem? = when (key) {
+    "home" -> folder(HOME, c.label("home", "Home"), icon(R.drawable.iqc_car_home), browsable = STYLE_GRID, playable = STYLE_GRID)
+    "quran" -> if (quranVisible(c, allowed)) folder(QURAN, c.label("quran", "Holy Quran"), icon(R.drawable.iqc_car_quran), browsable = STYLE_GRID, playable = STYLE_GRID) else null
+    "radio" -> if (visibleStreams(c.radio, allowed).isNotEmpty()) folder(RADIO, c.label("radio", "Radio"), icon(R.drawable.iqc_car_radio), playable = listStyle(c)) else null
+    "tv" -> if (visibleStreams(c.tv, allowed).isNotEmpty()) folder(TV, c.label("tv", "Live TV audio"), icon(R.drawable.iqc_car_tv), playable = listStyle(c)) else null
+    "music" -> if (musicVisible(allowed)) folder(MUSIC, c.label("music", "My music"), icon(R.drawable.iqc_car_music), browsable = STYLE_GRID, playable = STYLE_GRID) else null
+    "favorites" -> if (favorites(c, allowed).isNotEmpty()) folder(FAVORITES, c.label("favorites", "Favourites"), icon(R.drawable.iqc_car_favorite), playable = listStyle(c)) else null
+    "recent" -> if (recents(c, allowed).isNotEmpty()) folder(RECENT, c.label("recent", "Recently played"), icon(R.drawable.iqc_car_recent), playable = listStyle(c)) else null
+    else -> null
   }
 
   private fun root(c: CarCatalog?): List<MediaItem> {
-    if (c == null) return listOf(folder(SETUP, "IQ CarPlay", R.drawable.iqc_car_phone, subtitle = "افتح IQ CarPlay على الهاتف"))
+    if (c == null) return listOf(folder(SETUP, "IQ CarPlay", icon(R.drawable.iqc_car_phone), subtitle = "افتح IQ CarPlay على الهاتف"))
     val allowed = premiumAllowed(c)
+    val limit = rootLimit.coerceIn(1, 4)
     val items = mutableListOf<MediaItem>()
-    if (visibleStreams(c.radio, allowed).isNotEmpty()) items.add(folder(RADIO, c.label("radio", "Radio"), R.drawable.iqc_car_radio, grid = true))
-    if (quranVisible(c, allowed)) items.add(folder(QURAN, c.label("quran", "Holy Quran"), R.drawable.iqc_car_quran))
-    if (visibleStreams(c.tv, allowed).isNotEmpty()) items.add(folder(TV, c.label("tv", "Live TV audio"), R.drawable.iqc_car_tv, grid = true))
-    if (favorites(c, allowed).isNotEmpty() && items.size < 4) items.add(folder(FAVORITES, c.label("favorites", "Favourites"), R.drawable.iqc_car_favorite))
-    if (!allowed && items.size < 4) {
-      items.add(folder(LOCKED, c.label("locked", "Subscription ended"), R.drawable.iqc_car_lock, subtitle = c.label("locked_body", "Renew from the phone")))
+    // the chosen tabs first, then the defaults fill any tab that has nothing to show
+    for (key in (c.car.tabs + CarPrefs.ALL_TABS).distinct()) {
+      if (items.size >= limit) break
+      tab(c, key, allowed)?.let { items.add(it) }
+    }
+    if (!allowed) {
+      val locked = folder(LOCKED, c.label("locked", "Subscription ended"), icon(R.drawable.iqc_car_lock), subtitle = c.label("locked_body", "Renew from the phone"))
+      if (items.size >= limit) items[items.size - 1] = locked else items.add(locked)
     }
     return items
+  }
+
+  private fun home(c: CarCatalog, allowed: Boolean): List<MediaItem> {
+    val out = mutableListOf<MediaItem>()
+    val continueGroup = c.label("continue", "Continue listening")
+    out.addAll(recents(c, allowed, continueGroup).take(6))
+
+    val services = c.label("services", "Services")
+    fun tile(id: String, labelKey: String, fallback: String, art: String, subtitle: String? = null, playableStyle: Int = listStyle(c), browsableStyle: Int = STYLE_LIST) =
+      folder(id, c.label(labelKey, fallback), svcArt(c, art), subtitle, services, browsableStyle, playableStyle)
+
+    if (quranVisible(c, allowed)) out.add(tile(QURAN, "quran", "Holy Quran", "quran", c.reciter(null)?.name, STYLE_GRID, STYLE_GRID))
+    if (visibleStreams(c.radio, allowed).isNotEmpty()) out.add(tile(RADIO, "radio", "Radio", "radio"))
+    if (visibleStreams(c.tv, allowed).isNotEmpty()) out.add(tile(TV, "tv", "Live TV audio", "tv"))
+    if (musicVisible(allowed)) out.add(tile(MUSIC, "music", "My music", "music", null, STYLE_GRID, STYLE_GRID))
+    if (favorites(c, allowed).isNotEmpty()) out.add(tile(FAVORITES, "favorites", "Favourites", "favorites"))
+    if (recents(c, allowed).isNotEmpty()) out.add(tile(RECENT, "recent", "Recently played", "recent"))
+    if (quranVisible(c, allowed) && c.featured.isNotEmpty()) out.add(tile(QURAN_FEATURED, "featured", "Featured surahs", "featured", null, STYLE_GRID))
+    if (!allowed) out.add(folder(LOCKED, c.label("locked", "Subscription ended"), svcArt(c, "locked"), c.label("locked_body", "Renew from the phone"), services))
+    return out
   }
 
   private fun favorites(c: CarCatalog, allowed: Boolean): List<MediaItem> = c.favorites.mapNotNull { f ->
@@ -228,10 +363,48 @@ class IqcCarService : MediaLibraryService() {
       "surah" -> {
         val n = f.id.toIntOrNull()
         val r = c.reciter(null)
-        if (n != null && r != null && (!c.quranPremium || allowed)) surahItem(c, r, n, false) else null
+        if (n != null && r != null && quranVisible(c, allowed)) surahItem(c, r, n, false) else null
       }
       else -> null
     }
+  }
+
+  /** Recently played items that can still be played, newest first. */
+  private fun recents(c: CarCatalog, allowed: Boolean, group: String? = null): List<MediaItem> =
+    CarRecents.list(this).mapNotNull { id -> itemFor(c, allowed, id, group) }.distinctBy { it.mediaId }
+
+  private fun itemFor(c: CarCatalog, allowed: Boolean, id: String, group: String?): MediaItem? = when {
+    id.startsWith(RADIO_PREFIX) -> visibleStreams(c.radio, allowed).firstOrNull { "$RADIO_PREFIX${it.id}" == id }?.let { streamItem(RADIO_PREFIX, it, c, false, group) }
+    id.startsWith(TV_PREFIX) -> visibleStreams(c.tv, allowed).firstOrNull { "$TV_PREFIX${it.id}" == id }?.let { streamItem(TV_PREFIX, it, c, false, group) }
+    id.startsWith(QURAN_PREFIX) -> {
+      val parts = id.removePrefix(QURAN_PREFIX).split("/")
+      val r = c.reciters.firstOrNull { it.id == parts.getOrNull(0) }
+      val n = parts.getOrNull(1)?.toIntOrNull()
+      if (r != null && n != null && quranVisible(c, allowed)) surahItem(c, r, n, false, group) else null
+    }
+    id.startsWith(MUSIC_PREFIX) && musicVisible(allowed) -> {
+      id.substringAfterLast('/').toLongOrNull()?.let { LocalMusic.song(this, it) }?.let { songItem(c, it, "s", false, group) }
+    }
+    else -> null
+  }
+
+  /** Recents keep one entry per song whatever list it was played from. */
+  private fun recentKey(id: String): String =
+    if (id.startsWith(MUSIC_PREFIX)) "${MUSIC_PREFIX}s/${id.substringAfterLast('/')}" else id
+
+  private fun music(c: CarCatalog): List<MediaItem> {
+    if (!LocalMusic.hasPermission(this)) {
+      return listOf(folder(MUSIC_NOTICE, c.label("music_permission", "Allow access to your music"), svcArt(c, "music"), c.label("music_permission_body", "Open IQ CarPlay on the phone")))
+    }
+    val songs = LocalMusic.songs(this)
+    if (songs.isEmpty()) return listOf(folder(MUSIC_NOTICE, c.label("no_music", "No music on the phone"), svcArt(c, "music")))
+    val group = c.label("music", "My music")
+    return listOf(
+      playable(MUSIC_SHUFFLE, c.label("shuffle", "Shuffle all"), "${songs.size} ♪", svcArt(c, "shuffle"), MediaMetadata.MEDIA_TYPE_PLAYLIST, group = group),
+      folder(MUSIC_SONGS, c.label("songs", "Songs"), svcArt(c, "songs"), group = group, playable = STYLE_LIST),
+      folder(MUSIC_ALBUMS, c.label("albums", "Albums"), svcArt(c, "albums"), group = group, browsable = listStyle(c), type = MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS),
+      folder(MUSIC_ARTISTS, c.label("artists", "Artists"), svcArt(c, "artists"), group = group, browsable = STYLE_LIST, type = MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS),
+    )
   }
 
   private fun children(c: CarCatalog?, parentId: String): List<MediaItem>? {
@@ -239,20 +412,44 @@ class IqcCarService : MediaLibraryService() {
     if (c == null) return emptyList()
     val allowed = premiumAllowed(c)
     return when {
-      parentId == RADIO -> visibleStreams(c.radio, allowed).map { streamItem(RADIO_PREFIX, it, c, false) }
-      parentId == TV -> visibleStreams(c.tv, allowed).map { streamItem(TV_PREFIX, it, c, false) }
+      parentId == HOME -> home(c, allowed)
+      parentId == RADIO -> groupedStreams(RADIO_PREFIX, visibleStreams(c.radio, allowed), c)
+      parentId == TV -> groupedStreams(TV_PREFIX, visibleStreams(c.tv, allowed), c)
       parentId == FAVORITES -> favorites(c, allowed)
-      parentId == LOCKED || parentId == SETUP -> emptyList()
+      parentId == RECENT -> recents(c, allowed)
+      parentId == LOCKED || parentId == SETUP || parentId == MUSIC_NOTICE -> emptyList()
+
+      parentId.startsWith(MUSIC) && !musicVisible(allowed) -> emptyList()
+      parentId == MUSIC -> music(c)
+      parentId == MUSIC_SONGS -> LocalMusic.songs(this).map { songItem(c, it, "s", false) }
+      parentId == MUSIC_ALBUMS -> LocalMusic.albums(this).map {
+        folder("$MUSIC_ALBUM${it.id}", it.title, albumArt(c, it.id), it.artist, playable = STYLE_LIST, type = MediaMetadata.MEDIA_TYPE_ALBUM)
+      }
+      parentId == MUSIC_ARTISTS -> LocalMusic.artists(this).map {
+        folder("$MUSIC_ARTIST${it.id}", it.name, seedArt(c, "artists", it.id.toString()), "${it.songs} ♪", playable = STYLE_LIST, type = MediaMetadata.MEDIA_TYPE_ARTIST)
+      }
+      parentId.startsWith(MUSIC_ALBUM) -> parentId.removePrefix(MUSIC_ALBUM).toLongOrNull()?.let { id ->
+        LocalMusic.albumSongs(this, id).map { songItem(c, it, "a$id", false) }
+      } ?: emptyList()
+      parentId.startsWith(MUSIC_ARTIST) -> parentId.removePrefix(MUSIC_ARTIST).toLongOrNull()?.let { id ->
+        LocalMusic.artistSongs(this, id).map { songItem(c, it, "r$id", false) }
+      } ?: emptyList()
+
       !quranVisible(c, allowed) && parentId.startsWith(QURAN) -> emptyList()
-      parentId == QURAN -> listOfNotNull(
-        if (c.featured.isNotEmpty()) folder(QURAN_FEATURED, c.label("featured", "Featured"), R.drawable.iqc_car_star) else null,
-        folder(QURAN_ALL, c.label("all_surahs", "All surahs"), R.drawable.iqc_car_list, subtitle = c.reciter(null)?.name),
-        if (c.reciters.count { it.audio.isNotEmpty() } > 1) folder(QURAN_RECITERS, c.label("reciters", "Reciters"), R.drawable.iqc_car_person) else null,
-      )
+      parentId == QURAN -> {
+        val r = c.reciter(null)
+        val featured = c.label("featured", "Featured")
+        val browse = c.label("browse", "Browse")
+        val tiles = if (r == null) emptyList() else c.featured.mapNotNull { surahItem(c, r, it, false, featured) }
+        tiles + listOfNotNull(
+          folder(QURAN_ALL, c.label("all_surahs", "All surahs"), svcArt(c, "all_surahs"), r?.name, browse, playable = listStyle(c)),
+          if (c.reciters.count { it.audio.isNotEmpty() } > 1) folder(QURAN_RECITERS, c.label("reciters", "Reciters"), svcArt(c, "reciters"), null, browse, browsable = STYLE_GRID) else null,
+        )
+      }
       parentId == QURAN_FEATURED -> c.reciter(null)?.let { r -> c.featured.mapNotNull { surahItem(c, r, it, false) } } ?: emptyList()
       parentId == QURAN_ALL -> c.reciter(null)?.let { r -> c.chapters.mapNotNull { surahItem(c, r, it.n, false) } } ?: emptyList()
       parentId == QURAN_RECITERS -> c.reciters.filter { it.audio.isNotEmpty() }.map {
-        folder("$QURAN_RECITER_PREFIX${it.id}", it.name, R.drawable.iqc_car_person)
+        folder("$QURAN_RECITER_PREFIX${it.id}", it.name, seedArt(c, "reciters", it.id), playable = listStyle(c))
       }
       parentId.startsWith(QURAN_RECITER_PREFIX) -> {
         val r = c.reciters.firstOrNull { it.id == parentId.removePrefix(QURAN_RECITER_PREFIX) } ?: return emptyList()
@@ -275,6 +472,18 @@ class IqcCarService : MediaLibraryService() {
       }
       return visible.map { streamItem(prefix, it, c, true) } to index
     }
+    fun songs(list: List<Song>, context: String, start: Int): Pair<List<MediaItem>, Int>? {
+      if (list.isEmpty() || start !in list.indices) return null
+      // a window around the chosen song keeps very large libraries quick
+      val from = (start - 200).coerceAtLeast(0)
+      val to = (start + 800).coerceAtMost(list.size)
+      val queue = list.subList(from, to).map { songItem(c, it, context, true) }
+      queue.forEach { item ->
+        urlsById[item.mediaId] = listOfNotNull(item.localConfiguration?.uri?.toString())
+        premiumIds.add(item.mediaId)
+      }
+      return queue to (start - from)
+    }
     return when {
       mediaId.startsWith(RADIO_PREFIX) -> streams(RADIO_PREFIX, c.radio)
       mediaId.startsWith(TV_PREFIX) -> streams(TV_PREFIX, c.tv)
@@ -291,6 +500,23 @@ class IqcCarService : MediaLibraryService() {
         val index = queue.indexOfFirst { it.mediaId == mediaId }
         if (index < 0) null else queue to index
       }
+      mediaId == MUSIC_SHUFFLE -> {
+        if (!musicVisible(allowed)) return null
+        songs(LocalMusic.songs(this).shuffled().take(1000), "s", 0)
+      }
+      mediaId.startsWith(MUSIC_PREFIX) -> {
+        if (!musicVisible(allowed)) return null
+        val parts = mediaId.removePrefix(MUSIC_PREFIX).split("/")
+        val context = parts.getOrNull(0) ?: return null
+        val songId = parts.getOrNull(1)?.toLongOrNull() ?: return null
+        val list = when {
+          context == "s" -> LocalMusic.songs(this)
+          context.startsWith("a") -> context.drop(1).toLongOrNull()?.let { LocalMusic.albumSongs(this, it) } ?: return null
+          context.startsWith("r") -> context.drop(1).toLongOrNull()?.let { LocalMusic.artistSongs(this, it) } ?: return null
+          else -> return null
+        }
+        songs(list, context, list.indexOfFirst { it.id == songId })
+      }
       else -> null
     }
   }
@@ -301,21 +527,22 @@ class IqcCarService : MediaLibraryService() {
     val allowed = premiumAllowed(c)
     val out = mutableListOf<MediaItem>()
     val number = q.filter { it.isDigit() }.toIntOrNull()
+    fun hit(text: String?) = text?.let { CarCatalog.fold(it) }?.let { t -> t.isNotEmpty() && (q.contains(t) || t.contains(q)) } ?: false
     if (quranVisible(c, allowed)) {
       val r = c.reciter(null)
-      val reciterHit = c.reciters.firstOrNull { it.audio.isNotEmpty() && CarCatalog.fold(it.name).let { n -> n.isNotEmpty() && (q.contains(n) || n.contains(q)) } }
+      val reciterHit = c.reciters.firstOrNull { it.audio.isNotEmpty() && hit(it.name) }
       val chosen = reciterHit ?: r
       if (chosen != null) {
-        c.chapters.filter { ch ->
-          (number != null && ch.n == number) || CarCatalog.fold(ch.title).let { t -> t.isNotEmpty() && (q.contains(t) || t.contains(q)) } ||
-            (ch.subtitle?.let { CarCatalog.fold(it) }?.let { t -> t.isNotEmpty() && (q.contains(t) || t.contains(q)) } ?: false)
-        }.take(10).mapNotNullTo(out) { surahItem(c, chosen, it.n, false) }
+        c.chapters.filter { ch -> (number != null && ch.n == number) || hit(ch.title) || hit(ch.subtitle) }
+          .take(10).mapNotNullTo(out) { surahItem(c, chosen, it.n, false) }
       }
     }
-    fun matches(s: CarStream) = CarCatalog.fold(s.title).let { t -> t.isNotEmpty() && (q.contains(t) || t.contains(q)) }
-    visibleStreams(c.radio, allowed).filter(::matches).mapTo(out) { streamItem(RADIO_PREFIX, it, c, false) }
-    visibleStreams(c.tv, allowed).filter(::matches).mapTo(out) { streamItem(TV_PREFIX, it, c, false) }
-    return out.take(30)
+    visibleStreams(c.radio, allowed).filter { hit(it.title) }.mapTo(out) { streamItem(RADIO_PREFIX, it, c, false) }
+    visibleStreams(c.tv, allowed).filter { hit(it.title) }.mapTo(out) { streamItem(TV_PREFIX, it, c, false) }
+    if (musicVisible(allowed)) {
+      LocalMusic.songs(this).filter { hit(it.title) || hit(it.artist) || hit(it.album) }.take(15).mapTo(out) { songItem(c, it, "s", false) }
+    }
+    return out.take(40)
   }
 
   // ---------------------------------------------------------------------------
@@ -328,12 +555,13 @@ class IqcCarService : MediaLibraryService() {
       browser: MediaSession.ControllerInfo,
       params: LibraryParams?,
     ): ListenableFuture<LibraryResult<MediaItem>> {
+      params?.extras?.getInt(ROOT_CHILDREN_LIMIT, 4)?.takeIf { it > 0 }?.let { rootLimit = it }
       val extras = Bundle().apply {
-        putInt(CONTENT_STYLE_BROWSABLE, STYLE_LIST)
-        putInt(CONTENT_STYLE_PLAYABLE, STYLE_LIST)
+        putInt(CONTENT_STYLE_BROWSABLE, STYLE_GRID)
+        putInt(CONTENT_STYLE_PLAYABLE, STYLE_GRID)
       }
       val rootParams = LibraryParams.Builder().setExtras(extras).build()
-      return Futures.immediateFuture(LibraryResult.ofItem(folder(ROOT, "IQ CarPlay", R.drawable.iqc_car_radio), rootParams))
+      return Futures.immediateFuture(LibraryResult.ofItem(folder(ROOT, "IQ CarPlay", icon(R.drawable.iqc_car_home)), rootParams))
     }
 
     override fun onGetChildren(
@@ -402,7 +630,8 @@ class IqcCarService : MediaLibraryService() {
       var id = requested.mediaId
       if (id.isEmpty()) {
         val query = requested.requestMetadata.searchQuery ?: ""
-        id = search(c, query).firstOrNull()?.mediaId ?: ""
+        // "play IQ CarPlay" with no words: carry on with the last thing played
+        id = if (query.isBlank()) recents(c, premiumAllowed(c)).firstOrNull()?.mediaId ?: "" else search(c, query).firstOrNull()?.mediaId ?: ""
       }
       val resolved = resolve(c, id) ?: return Futures.immediateFailedFuture(UnsupportedOperationException("not available"))
       attemptById.clear()
@@ -428,21 +657,34 @@ class IqcCarService : MediaLibraryService() {
     private const val ROOT = "root"
     private const val SETUP = "setup"
     private const val LOCKED = "locked"
+    private const val HOME = "home"
     private const val RADIO = "radio"
     private const val TV = "tv"
     private const val FAVORITES = "fav"
+    private const val RECENT = "recent"
     private const val QURAN = "quran"
     private const val QURAN_FEATURED = "quran:featured"
     private const val QURAN_ALL = "quran:all"
     private const val QURAN_RECITERS = "quran:reciters"
     private const val QURAN_RECITER_PREFIX = "quran:reciter:"
+    private const val MUSIC = "music"
+    private const val MUSIC_NOTICE = "music:notice"
+    private const val MUSIC_SONGS = "music:songs"
+    private const val MUSIC_ALBUMS = "music:albums"
+    private const val MUSIC_ARTISTS = "music:artists"
+    private const val MUSIC_ALBUM = "music:album:"
+    private const val MUSIC_ARTIST = "music:artist:"
     private const val RADIO_PREFIX = "radio/"
     private const val TV_PREFIX = "tv/"
     private const val QURAN_PREFIX = "quran/"
+    private const val MUSIC_PREFIX = "music/"
+    private const val MUSIC_SHUFFLE = "music/shuffle"
 
-    // Android Auto content-style hints (documented string keys; Media3's constants are @UnstableApi)
+    // Android Auto hints (documented string keys; Media3's constants are @UnstableApi)
     private const val CONTENT_STYLE_BROWSABLE = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"
     private const val CONTENT_STYLE_PLAYABLE = "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT"
+    private const val GROUP_TITLE = "android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT"
+    private const val ROOT_CHILDREN_LIMIT = "androidx.media.MediaBrowserCompat.Extras.KEY_ROOT_CHILDREN_LIMIT"
     private const val STYLE_LIST = 1
     private const val STYLE_GRID = 2
   }

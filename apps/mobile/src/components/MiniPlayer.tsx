@@ -1,7 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '../i18n/use';
-import { playerStore, seekBy, stop, toggle } from '../lib/player';
+import { hasNext, hasPrevious, next, playerStore, previous, seekBy, stop, toggle } from '../lib/player';
 import { useStore } from '../lib/store';
 import { RADIUS, SPACE, tint, usePalette } from '../theme';
 import { Icon } from './Icon';
@@ -9,7 +9,7 @@ import { MINI_PLAYER_HEIGHT } from './Screen';
 import { Thumb } from './Thumb';
 import { Txt } from './Txt';
 
-/** Persistent audio bar (radio / Quran) above every screen. */
+/** Persistent audio bar (radio / Quran / the phone's music) above every screen. */
 export function MiniPlayer() {
   const p = usePalette();
   const insets = useSafeAreaInsets();
@@ -28,12 +28,16 @@ export function MiniPlayer() {
       style={[styles.wrap, { bottom: insets.bottom + SPACE.sm, left: insets.left + SPACE.md, right: insets.right + SPACE.md, direction: rtl ? 'rtl' : 'ltr' }]}
     >
       <View style={[styles.bar, { backgroundColor: p.raised, borderColor: tint(p.accent, 0.55), shadowColor: '#000' }]}>
-        <Thumb uri={s.item.artwork} icon={s.item.kind === 'radio' ? 'radio' : 'book-open'} size={48} />
+        <Thumb uri={s.item.artwork} icon={s.item.kind === 'radio' ? 'radio' : s.item.kind === 'music' ? 'music-note' : 'book-open'} size={48} />
         <View style={styles.texts}>
           <Txt v="label" weight="bold" numberOfLines={1}>{s.item.title}</Txt>
           <Txt v="caption" tone={s.phase === 'error' ? 'danger' : 'dim'} numberOfLines={1}>{subtitle}</Txt>
         </View>
-        {!s.item.live ? (
+        {s.item.kind === 'music' ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="previous" hitSlop={8} disabled={!hasPrevious()} onPress={previous} style={styles.btn}>
+            <Icon name="skip-previous" size={28} color={hasPrevious() ? p.text : p.faint} mirror={rtl} />
+          </Pressable>
+        ) : !s.item.live ? (
           <Pressable accessibilityRole="button" accessibilityLabel="-15s" hitSlop={8} onPress={() => seekBy(-15)} style={styles.btn}>
             <Icon name="rewind-15" size={26} color={p.text} />
           </Pressable>
@@ -46,6 +50,11 @@ export function MiniPlayer() {
         >
           {loading ? <ActivityIndicator color={p.accentText} /> : <Icon name={playing ? 'pause' : 'play'} size={30} color={p.accentText} mirror={!playing && rtl ? false : undefined} />}
         </Pressable>
+        {s.item.kind === 'music' ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="next" hitSlop={8} disabled={!hasNext()} onPress={next} style={styles.btn}>
+            <Icon name="skip-next" size={28} color={hasNext() ? p.text : p.faint} mirror={rtl} />
+          </Pressable>
+        ) : null}
         <Pressable accessibilityRole="button" accessibilityLabel={t('common.stop')} hitSlop={8} onPress={stop} style={styles.btn}>
           <Icon name="close" size={26} color={p.dim} />
         </Pressable>

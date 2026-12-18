@@ -1,4 +1,5 @@
 import { pickName, translate, type Locale } from '../i18n';
+import type { CarPrefs } from './carTheme';
 import type { Favorite } from './favorites';
 import type { LicenseView } from './license';
 import type { AppContent, QuranCatalog } from './types';
@@ -17,6 +18,10 @@ export interface CarStreamEntry {
   subtitle: string | null;
   urls: string[];
   premium: boolean;
+  /** https logo for the car artwork */
+  logo: string | null;
+  /** heading the car groups it under (radio category, TV category) */
+  group: string | null;
 }
 
 export interface CarSnapshot {
@@ -26,6 +31,9 @@ export interface CarSnapshot {
   boot_count: number;
   valid_until_wall: number | null;
   valid_until_elapsed: number | null;
+  locale: Locale;
+  /** how the car looks (theme, tabs, layout, logos) */
+  car: CarPrefs;
   labels: Record<string, string>;
   radio: CarStreamEntry[];
   tv: CarStreamEntry[];
@@ -48,6 +56,7 @@ export interface CarSnapshotInput {
   reciterAudio: Record<string, Record<number, string>>;
   preferredReciter: string | null;
   favorites: Favorite[];
+  car: CarPrefs;
   now: { wall: number; elapsed: number; boot: number };
 }
 
@@ -65,6 +74,7 @@ export function premiumWindowMs(view: LicenseView): number | null {
 const locked = (x: { is_premium: boolean; locked: boolean }, view: LicenseView) => x.locked || (x.is_premium && view.access !== 'ok');
 const streamUrl = (u: string | null | undefined): u is string => !!u && /^https?:\/\//i.test(u);
 const unique = (list: (string | null | undefined)[]) => [...new Set(list.filter(streamUrl))];
+const logoUrl = (u: string | null | undefined) => (u && /^https?:\/\//i.test(u) ? u : null);
 
 export function buildCarSnapshot(input: CarSnapshotInput): CarSnapshot {
   const { locale, view, content, catalog } = input;
@@ -73,12 +83,31 @@ export function buildCarSnapshot(input: CarSnapshotInput): CarSnapshot {
 
   const radio: CarStreamEntry[] = (content?.radio ?? [])
     .filter((r) => !locked(r, view))
-    .map((r) => ({ id: r.id, title: pickName(locale, r), subtitle: r.category, urls: unique([r.stream_url, r.backup_url]), premium: r.is_premium }))
+    .map((r) => ({
+      id: r.id,
+      title: pickName(locale, r),
+      subtitle: r.category,
+      urls: unique([r.stream_url, r.backup_url]),
+      premium: r.is_premium,
+      logo: logoUrl(r.logo_url),
+      group: r.category?.trim() || null,
+    }))
     .filter((r) => r.urls.length > 0);
 
   const tv: CarStreamEntry[] = (content?.channels ?? [])
     .filter((c) => !locked(c, view))
-    .map((c) => ({ id: c.id, title: pickName(locale, c), subtitle: null, urls: unique([c.audio_url, c.stream_url, c.backup_url]), premium: c.is_premium }))
+    .map((c) => {
+      const category = content?.channel_categories?.find((k) => k.id === c.category_id);
+      return {
+        id: c.id,
+        title: pickName(locale, c),
+        subtitle: null,
+        urls: unique([c.audio_url, c.stream_url, c.backup_url]),
+        premium: c.is_premium,
+        logo: logoUrl(c.logo_url),
+        group: category ? pickName(locale, category) : null,
+      };
+    })
     .filter((c) => c.urls.length > 0);
 
   const quranSection = content?.sections.find((s) => s.type === 'quran') ?? null;
@@ -104,6 +133,8 @@ export function buildCarSnapshot(input: CarSnapshotInput): CarSnapshot {
     boot_count: input.now.boot,
     valid_until_wall: window === null ? null : input.now.wall + window,
     valid_until_elapsed: window === null ? null : input.now.elapsed + window,
+    locale,
+    car: input.car,
     labels: {
       radio: t('radio.title'),
       quran: t('quran.title'),
@@ -115,6 +146,21 @@ export function buildCarSnapshot(input: CarSnapshotInput): CarSnapshot {
       locked: t('car.locked'),
       locked_body: t('car.locked_body'),
       live: t('radio.live'),
+      home: t('car.home'),
+      services: t('car.services'),
+      continue: t('car.continue'),
+      recent: t('car.recent'),
+      browse: t('car.browse'),
+      other: t('car.other'),
+      music: t('music.title'),
+      songs: t('music.songs'),
+      albums: t('music.albums'),
+      artists: t('music.artists'),
+      shuffle: t('music.shuffle'),
+      unknown_artist: t('music.unknown_artist'),
+      no_music: t('music.none'),
+      music_permission: t('music.permission'),
+      music_permission_body: t('music.permission_body'),
     },
     radio,
     tv,

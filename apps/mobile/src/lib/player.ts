@@ -6,7 +6,7 @@ import { createStore } from './store';
  * playing while the driver moves between screens or switches to the maps app.
  */
 export interface NowPlaying {
-  kind: 'radio' | 'quran';
+  kind: 'radio' | 'quran' | 'music';
   id: string;
   title: string;
   subtitle?: string | null;
@@ -27,6 +27,9 @@ export interface PlayerState {
 export const playerStore = createStore<PlayerState>({ item: null, phase: 'idle', urlIndex: 0, position: 0, duration: 0 });
 
 let player: AudioPlayer | null = null;
+/** songs after the current one (the phone's music); played in order when a song ends */
+let queue: NowPlaying[] = [];
+let queueIndex = -1;
 let modeSet = false;
 let watchdog: ReturnType<typeof setTimeout> | null = null;
 
@@ -51,6 +54,10 @@ function onStatus(status: AudioStatus): void {
     return;
   }
   if (status.didJustFinish && !s.item.live) {
+    if (queue[queueIndex]?.id === s.item.id && queueIndex + 1 < queue.length) {
+      void playAt(queueIndex + 1);
+      return;
+    }
     playerStore.set({ ...s, phase: 'paused', position: 0 });
     return;
   }
@@ -99,7 +106,43 @@ async function tryNext(): Promise<void> {
   await startUrl(s.urlIndex + 1);
 }
 
+/** Plays [items] from [start] and moves on to the next one when each ends (music). */
+export async function playQueue(items: NowPlaying[], start: number): Promise<void> {
+  if (!items[start]) return;
+  queue = items;
+  await playAt(start);
+}
+
+async function playAt(index: number): Promise<void> {
+  const item = queue[index];
+  if (!item) return;
+  queueIndex = index;
+  playerStore.set({ item, phase: 'loading', urlIndex: 0, position: 0, duration: 0 });
+  await startUrl(0);
+}
+
+export function hasNext(): boolean {
+  return queue[queueIndex]?.id === playerStore.get().item?.id && queueIndex + 1 < queue.length;
+}
+
+export function hasPrevious(): boolean {
+  return queue[queueIndex]?.id === playerStore.get().item?.id && queueIndex > 0;
+}
+
+export function next(): void {
+  if (hasNext()) void playAt(queueIndex + 1);
+}
+
+export function previous(): void {
+  if (!hasPrevious()) return;
+  // like every music player: back to the start first, then the previous song
+  if (playerStore.get().position > 3 && player) void player.seekTo(0);
+  else void playAt(queueIndex - 1);
+}
+
 export async function play(item: NowPlaying): Promise<void> {
+  queue = [];
+  queueIndex = -1;
   const s = playerStore.get();
   if (s.item && s.item.kind === item.kind && s.item.id === item.id && s.phase !== 'error') {
     if (s.phase === 'paused') resume();
@@ -143,6 +186,8 @@ export function seekBy(seconds: number): void {
 
 export function stop(): void {
   clearWatchdog();
+  queue = [];
+  queueIndex = -1;
   if (player) {
     player.pause();
     try {

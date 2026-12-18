@@ -79,6 +79,7 @@ const SECTION_TYPES: Option[] = [
   { value: 'websites', label: 'المواقع' },
   { value: 'contacts', label: 'جهات الاتصال' },
   { value: 'radio', label: 'الراديو' },
+  { value: 'music', label: 'موسيقى الهاتف (MP3)' },
   { value: 'notifications', label: 'الإشعارات' },
   { value: 'favorites', label: 'المفضلة' },
   { value: 'my_subscription', label: 'اشتراكي' },

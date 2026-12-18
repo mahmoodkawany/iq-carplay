@@ -1,8 +1,11 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { BRAND } from '@iq-carplay/shared';
 import { Button } from '../src/components/Button';
 import { Chips } from '../src/components/Chips';
+import { Icon } from '../src/components/Icon';
+import { ListRow } from '../src/components/ListRow';
 import { Screen } from '../src/components/Screen';
 import { Txt } from '../src/components/Txt';
 import { LOCALES, type Locale } from '../src/i18n';
@@ -12,6 +15,7 @@ import { clearContentCache, refreshContent } from '../src/lib/content';
 import { cacheKeys, cacheRemove } from '../src/lib/kv';
 import { askNotificationPermission, notificationsAllowed, scheduleExpiryReminders } from '../src/lib/notify';
 import { licenseStore } from '../src/lib/license';
+import { CAR_THEMES } from '../src/lib/carTheme';
 import { prefsStore, setPrefs, type ThemePref } from '../src/lib/prefs';
 import { appVersionCode } from '../src/lib/sections';
 import { useStore } from '../src/lib/store';
@@ -19,7 +23,7 @@ import { RADIUS, SPACE, usePalette } from '../src/theme';
 
 export default function SettingsScreen() {
   const p = usePalette();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const prefs = useStore(prefsStore);
   const [alerts, setAlerts] = useState<boolean | null>(null);
   const [cleared, setCleared] = useState(false);
@@ -52,6 +56,24 @@ export default function SettingsScreen() {
           ]}
         />
       </Group>
+
+      {Platform.OS === 'android' ? (
+        <Group title={t('carset.subtitle')}>
+          <ListRow
+            title={t('carset.title')}
+            subtitle={CAR_THEMES.find((x) => x.id === prefs.car.theme)?.name[locale]}
+            leading={<Icon name="car-connected" size={30} color={p.accent} />}
+            trailing={<Icon name="chevron-left" size={26} color={p.dim} mirror={locale === 'en'} />}
+            onPress={() => router.push('/car')}
+          />
+          <ListRow
+            title={t('music.title')}
+            leading={<Icon name="music-circle" size={30} color="#FF2D55" />}
+            trailing={<Icon name="chevron-left" size={26} color={p.dim} mirror={locale === 'en'} />}
+            onPress={() => router.push('/music')}
+          />
+        </Group>
+      ) : null}
 
       {Platform.OS !== 'web' ? (
         <Group title={t('notifications.title')}>

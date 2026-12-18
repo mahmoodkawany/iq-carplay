@@ -19,6 +19,8 @@ export function routeFor(section: Section): string | null {
       return '/contacts';
     case 'radio':
       return '/radio';
+    case 'music':
+      return '/music';
     case 'notifications':
       return '/notifications';
     case 'favorites':
