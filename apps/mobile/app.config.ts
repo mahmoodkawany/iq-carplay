@@ -63,7 +63,26 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['expo-video', { supportsBackgroundPlayback: false, supportsPictureInPicture: true }],
     ['expo-audio', { enableBackgroundPlayback: true }],
     ['expo-screen-orientation', { initialOrientation: 'DEFAULT' }],
-    ['expo-build-properties', { android: { minSdkVersion: 26, usesCleartextTraffic: true } }],
+    [
+      'expo-build-properties',
+      {
+        android: {
+          minSdkVersion: 26,
+          usesCleartextTraffic: true,
+          // The SDK 58 template turns R8 on for release builds; it stripped the constructor that
+          // Room creates by reflection (androidx.work.impl.WorkDatabase_Impl, used by
+          // expo-background-task through WorkManager) and the app closed at start-up.
+          enableMinifyInReleaseBuilds: false,
+          enableShrinkResourcesInReleaseBuilds: false,
+          // kept for when R8 is turned back on
+          extraProguardRules: [
+            '-keep class * extends androidx.room.RoomDatabase { <init>(...); }',
+            '-keep class androidx.work.impl.WorkDatabase_Impl { *; }',
+            '-keep class com.iqcarplay.device.** { *; }',
+          ].join('\n'),
+        },
+      },
+    ],
   ],
   experiments: { typedRoutes: false },
   // app.json holds what `eas init` writes (extra.eas.projectId, owner); keep it when merging
