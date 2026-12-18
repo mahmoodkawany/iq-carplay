@@ -309,8 +309,10 @@ describe('Quran endpoints', () => {
     const { status, body } = await read(res);
     expect(status).toBe(200);
     expect(body.chapters[0]).toEqual({ number: 1, name_ar: 'الفاتحة', name_en: 'Al-Fatihah', name_ku: 'فاتیحە', verses: 7, place: 'makkah' });
-    expect(body.translations).toEqual([{ id: kurdishId, name: 'Kurdish (Sorani)', author: 'Muhammad Saleh Bamoki', language: 'kurdish', is_default: true }]);
-    expect(body.tafsirs.map((t: { name: string }) => t.name)).toEqual(['التفسير الميسر']);
+    expect(body.translations).toEqual([
+      { id: kurdishId, name: 'Kurdish (Sorani) — الكوردية', title: 'Kurdish (Sorani)', author: 'Muhammad Saleh Bamoki', language: 'kurdish', language_label: 'الكوردية', is_default: true },
+    ]);
+    expect(body.tafsirs.map((t: { title: string }) => t.title)).toEqual(['التفسير الميسر']);
     expect(body.featured).toEqual([1, 18, 36, 55, 67]);
     expect(body.reciters.map((r: { id: string }) => r.id)).toEqual([alafasyId]);
     expect(body.default_reciter_id).toBe(alafasyId);

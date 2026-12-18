@@ -6,3 +6,4 @@ export * from './contact';
 export * from './signing';
 export * from './brand';
 export * from './youtube';
+export * from './languages';

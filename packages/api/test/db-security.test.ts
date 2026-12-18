@@ -27,7 +27,7 @@ describe('anon (public key) has no access at all', () => {
       `select tablename as t from pg_tables where schemaname = 'public'
        union all select 'admin_subscribers_overview'`,
     );
-    expect(tables.length).toBe(38);
+    expect(tables.length).toBe(39);
     for (const { t } of tables) {
       expect(await rejects(ctx.as('anon', null, `select 1 from public.${t} limit 1`))).toMatch(/permission denied/);
     }

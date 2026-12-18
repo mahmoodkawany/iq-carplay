@@ -9,6 +9,7 @@ import {
   whatsappLink,
   type Locale,
   type TokenBundle,
+  languageLabel,
 } from '@iq-carplay/shared';
 import type { ApiConfig } from '../config';
 import { generateCodeBatch, hashCodeAllVersions, currentPepper } from '../crypto/codes';
@@ -25,6 +26,7 @@ import {
 import type { IntegrityVerdict } from '../integrity/play-integrity';
 import { QuranClient, QuranError, TtlCache, type QuranChapterAudio, type QuranChapter, type QuranResourceText, type QuranVerse } from '../quran/client';
 import type { QuranProvider } from '../quran/provider';
+import type { QuranCatalogSyncer } from '../quran/sync';
 import { htmlToText, matchScore, normalizeSearch, parseVerseKey } from '../quran/text';
 import {
   RepoError,
@@ -49,6 +51,8 @@ export interface ApiDeps {
   verifyIntegrity?: (token: string, requestHash: string) => Promise<IntegrityVerdict>;
   /** Quran Foundation client or provider (env or admin-panel credentials); null when not configured. */
   quran?: QuranClient | QuranProvider | null;
+  /** Keeps reciters/translations/tafsirs in step with Quran Foundation; omitted in tests. */
+  quranCatalog?: QuranCatalogSyncer | null;
   now?: () => Date;
   log?: (level: 'info' | 'warn' | 'error', event: string, data?: Record<string, unknown>) => void;
 }
@@ -344,10 +348,17 @@ export function createApi(deps: ApiDeps) {
     return guard(locale, async () => {
       const claims = await accessClaims(req);
       if (!claims) return apiError('unauthorized', locale);
-      const settings = await repo.getQuranSettings();
+      let settings = await repo.getQuranSettings();
       if (!settings.is_enabled) return apiError('service_unavailable', locale);
       const q = await quranClientNow();
       if (!q) return apiError('service_unavailable', locale);
+      if (deps.quranCatalog) {
+        try {
+          if (await deps.quranCatalog.ensureFresh(q)) settings = await repo.getQuranSettings();
+        } catch (e) {
+          log('error', 'quran_sync_failed', { message: e instanceof Error ? e.message : 'unknown' });
+        }
+      }
       return fn(q, settings);
     });
   }
@@ -672,10 +683,14 @@ export function createApi(deps: ApiDeps) {
         const chapters = await chapterList(q, settings);
         const reciters = playableReciters(settings);
         const defaultReciter = reciters.some((r) => r.id === settings.default_reciter_id) ? settings.default_reciter_id : reciters[0]?.id ?? null;
+        // `name` carries the language for app versions that show a flat list; newer ones group by `language`.
         const resources = (kind: 'translation' | 'tafsir') =>
           settings.resources
             .filter((r) => r.kind === kind)
-            .map((r) => ({ id: r.id, name: r.name, author: r.author_name, language: r.language, is_default: r.is_default }));
+            .map((r) => {
+              const label = languageLabel(r.language, locale);
+              return { id: r.id, name: `${r.name} — ${label}`, title: r.name, author: r.author_name, language: r.language, language_label: label, is_default: r.is_default };
+            });
         return json(
           {
             ok: true,
@@ -818,6 +833,27 @@ export function createApi(deps: ApiDeps) {
           200,
           clientCache(settings.cache_ttl_seconds),
         );
+      });
+    },
+
+    /**
+     * GET /api/v1/quran/sync — pulls every reciter, translation and tafsir from Quran
+     * Foundation (at most once per 10 minutes) and reports counts. Public: it only
+     * refreshes the catalogue and never returns credentials.
+     */
+    async quranSync(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return guard(locale, async () => {
+        const noStore = { 'cache-control': 'no-store' };
+        if (!deps.quranCatalog) return json({ ok: false, error: 'sync_unavailable' }, 503, noStore);
+        const q = await quranClientNow();
+        if (!q) {
+          const p = deps.quran as QuranProvider | QuranClient | null | undefined;
+          const state = p && !(p instanceof QuranClient) ? await p.setup().catch(() => null) : null;
+          return json({ ok: false, error: 'quran_not_configured', state: state?.state ?? 'off', detail: state?.state === 'invalid' ? state.message : undefined }, 503, noStore);
+        }
+        const status = await deps.quranCatalog.run(q);
+        return json({ ...status, env: q.env, scopes: q.grantedScopes ?? null }, status.ok ? 200 : 502, noStore);
       });
     },
 

@@ -2,10 +2,10 @@ import { useLocalSearchParams } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { Chips } from '../../src/components/Chips';
 import { FavButton } from '../../src/components/FavButton';
 import { Icon } from '../../src/components/Icon';
 import { languageIsRtl, NumberBadge } from '../../src/components/QuranBits';
+import { QuranResourcePicker } from '../../src/components/QuranResourcePicker';
 import { HeaderAction, Screen } from '../../src/components/Screen';
 import { errorText, Failure, Loading } from '../../src/components/StateView';
 import { Txt } from '../../src/components/Txt';
@@ -38,6 +38,8 @@ export default function SurahScreen() {
   const translations = catalog?.translations ?? [];
   const defaultTranslation = translations.find((r) => r.is_default) ?? null;
   const translationId = prefs.translationId === 'off' ? null : translations.find((r) => r.id === prefs.translationId)?.id ?? defaultTranslation?.id ?? null;
+  const tafsirs = catalog?.tafsirs ?? [];
+  const tafsir = tafsirs.find((r) => r.id === prefs.tafsirId) ?? tafsirs.find((r) => r.is_default) ?? tafsirs[0] ?? null;
   const meta = catalog?.chapters.find((c) => c.number === n) ?? null;
   const reciter = currentReciter(catalog, prefs.reciterId);
 
@@ -96,11 +98,22 @@ export default function SurahScreen() {
       ) : null}
 
       {translations.length > 0 ? (
-        <Chips
-          scroll
-          value={translationId ?? 'off'}
+        <QuranResourcePicker
+          icon="translate"
+          label={t('quran.translation')}
+          items={translations}
+          value={translationId}
+          offLabel={t('quran.no_translation')}
           onChange={(id) => setPrefs({ translationId: id })}
-          items={[{ id: 'off', label: t('quran.no_translation') }, ...translations.map((r) => ({ id: r.id, label: r.name }))]}
+        />
+      ) : null}
+      {tafsirs.length > 1 ? (
+        <QuranResourcePicker
+          icon="text-box-search-outline"
+          label={t('quran.tafsir')}
+          items={tafsirs}
+          value={tafsir?.id ?? null}
+          onChange={(id) => setPrefs({ tafsirId: id })}
         />
       ) : null}
 
@@ -118,7 +131,7 @@ export default function SurahScreen() {
               translation={v.translation ?? null}
               translationRtl={languageIsRtl(text.translation?.language)}
               scale={scale}
-              tafsirs={catalog?.tafsirs ?? []}
+              tafsir={tafsir}
             />
           ))}
           <Txt v="caption" tone="faint" align="center">{t('quran.source')}</Txt>
@@ -128,23 +141,27 @@ export default function SurahScreen() {
   );
 }
 
-function Verse({ verseKey, text, translation, translationRtl, scale, tafsirs }: {
+function Verse({ verseKey, text, translation, translationRtl, scale, tafsir: chosen }: {
   verseKey: string;
   text: string;
   translation: string | null;
   translationRtl: boolean;
   scale: number;
-  tafsirs: QuranResource[];
+  tafsir: QuranResource | null;
 }) {
   const p = usePalette();
   const { t } = useI18n();
-  const prefs = useStore(prefsStore);
   const [open, setOpen] = useState(false);
   const [tafsir, setTafsir] = useState<{ text: string; name: string; rtl: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const ayah = verseKey.split(':')[1] ?? verseKey;
-  const chosen = tafsirs.find((r) => r.id === prefs.tafsirId) ?? tafsirs.find((r) => r.is_default) ?? tafsirs[0] ?? null;
+
+  // another tafsir was chosen: drop the text already loaded for this ayah
+  useEffect(() => {
+    setTafsir(null);
+    setOpen(false);
+  }, [chosen?.id]);
 
   const toggleTafsir = async () => {
     const next = !open;
@@ -181,7 +198,7 @@ function Verse({ verseKey, text, translation, translationRtl, scale, tafsirs }: 
       <View style={styles.verseFoot}>
         <NumberBadge n={ayah} size={36} />
         <View style={styles.flex} />
-        {tafsirs.length > 0 ? (
+        {chosen ? (
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded: open }}

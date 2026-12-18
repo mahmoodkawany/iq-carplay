@@ -4,6 +4,7 @@ import { createApi, type IQCarPlayApi } from './http/handlers';
 import { bearerToken } from './http/respond';
 import { verifyPlayIntegrity } from './integrity/play-integrity';
 import { QURAN_INTEGRATION_KEY, QuranProvider, resolveQuranSetup, type StoredQuranCredentials } from './quran/provider';
+import { QuranCatalogSync } from './quran/sync';
 import { SupabaseLicensingRepository } from './repo/supabase';
 import { resolveSupabaseSecretKey } from './secret-key';
 
@@ -42,10 +43,14 @@ async function build(env: Record<string, string | undefined>): Promise<IQCarPlay
     }),
   );
 
+  // every reciter / translation / tafsir from Quran Foundation, refreshed weekly (and on first use)
+  const quranCatalog = new QuranCatalogSync(service, () => repo.invalidateQuranCache());
+
   return createApi({
     config,
     repo,
     quran,
+    quranCatalog,
     async authenticateAdmin(req) {
       const token = bearerToken(req);
       if (!token) return null;

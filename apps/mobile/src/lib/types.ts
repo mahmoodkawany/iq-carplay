@@ -174,9 +174,13 @@ export interface QuranReciter {
 
 export interface QuranResource {
   id: string;
+  /** name with the language appended (for older app versions) */
   name: string;
+  /** name alone (servers from Dec 2026) */
+  title?: string;
   author: string | null;
   language: string;
+  language_label?: string;
   is_default: boolean;
 }
 

@@ -120,6 +120,11 @@ export class SupabaseLicensingRepository implements LicensingRepository {
 
   private quranCache: { value: QuranAppSettings; at: number } | null = null;
 
+  /** Forget the cached Quran settings (after the catalogue sync changed them). */
+  invalidateQuranCache(): void {
+    this.quranCache = null;
+  }
+
   /** Cached for 60 s: admin changes reach the app within a minute. */
   async getQuranSettings(): Promise<QuranAppSettings> {
     if (this.quranCache && Date.now() - this.quranCache.at < 60_000) return this.quranCache.value;

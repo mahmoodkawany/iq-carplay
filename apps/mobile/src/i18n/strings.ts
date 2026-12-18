@@ -122,6 +122,7 @@ const ar = {
   'quran.no_results': 'لا نتائج',
   'quran.choose_reciter': 'اختر القارئ',
   'quran.reciter_selected': 'سيتم التشغيل بصوت {name}',
+  'quran.search_language': 'ابحث باللغة أو الاسم',
 
   'radio.title': 'الراديو',
   'radio.live': 'مباشر',
@@ -318,6 +319,7 @@ const ku: Dict = {
   'quran.no_results': 'هیچ ئەنجامێک نییە',
   'quran.choose_reciter': 'قورئانخوێن هەڵبژێرە',
   'quran.reciter_selected': 'بە دەنگی {name} لێدەدرێت',
+  'quran.search_language': 'بە زمان یان ناو بگەڕێ',
 
   'radio.title': 'ڕادیۆ',
   'radio.live': 'ڕاستەوخۆ',
@@ -511,6 +513,7 @@ const en: Dict = {
   'quran.no_results': 'No results',
   'quran.choose_reciter': 'Choose a reciter',
   'quran.reciter_selected': 'Playing in the voice of {name}',
+  'quran.search_language': 'Search by language or name',
 
   'radio.title': 'Radio',
   'radio.live': 'Live',
