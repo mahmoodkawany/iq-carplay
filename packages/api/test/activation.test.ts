@@ -447,6 +447,16 @@ describe('brute-force protection', () => {
     expect(ok.body.ok).toBe(true);
   });
 
+  it('a real code refused for a reason (free period used) never locks the device', async () => {
+    const [first, ...more] = await generateCodes(ctx, superAdmin.token, { kind: 'trial', count: 8 });
+    const d = new TestDevice();
+    expect((await activate(ctx, d, first!)).body.ok).toBe(true);
+    for (const c of more) expect((await activate(ctx, d, c!)).body.error).toBe('trial_not_eligible');
+    // still not locked: wrong codes are what counts
+    for (let i = 0; i < 5; i++) expect((await activate(ctx, d, `AAAA-BBBB-CC${'DEFGH'[i]}${'JKLMN'[i]}`)).body.error).toBe('invalid_code');
+    expect((await activate(ctx, d, more[0]!)).body.error).toBe('rate_limited');
+  });
+
   it('locks an IP after 30 failures across many devices', async () => {
     const ip = '172.16.99.1';
     for (let i = 0; i < 30; i++) {

@@ -42,9 +42,9 @@ export const API_ERRORS = {
     en: 'This device is blocked. Contact support.',
   },
   trial_not_eligible: {
-    ar: 'تم استخدام الفترة المجانية مسبقاً لهذا المشترك أو الجهاز.',
-    ku: 'ماوەی بێبەرامبەر پێشتر بۆ ئەم بەشداربووە یان ئامێرە بەکارهاتووە.',
-    en: 'The free period has already been used for this subscriber or device.',
+    ar: 'هذا الجهاز استخدم الفترة المجانية من قبل. إذا أعدت تثبيت التطبيق فأدخل كود التفعيل الأول نفسه، أو اطلب كود استعادة أو كود اشتراك.',
+    ku: 'ئەم ئامێرە پێشتر ماوەی بێبەرامبەری بەکارهێناوە. ئەگەر ئەپەکەت دووبارە دامەزراندووە، هەمان کۆدی یەکەم بنووسە، یان داوای کۆدی گەڕاندنەوە یان بەشداربوون بکە.',
+    en: 'This device has already used its free period. If you reinstalled the app, enter your original code, or ask for a recovery or subscription code.',
   },
   trial_disabled: {
     ar: 'الفترة المجانية غير متاحة حالياً.',
