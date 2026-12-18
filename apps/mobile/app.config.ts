@@ -11,7 +11,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: 'IQ CarPlay',
   slug: 'iq-carplay',
   scheme: 'iqcarplay',
-  version: '1.1.0',
+  version: '1.1.1',
   orientation: 'default',
   userInterfaceStyle: 'automatic',
   icon: './assets/icon.png',
@@ -21,7 +21,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   web: { bundler: 'metro', output: 'single' },
   android: {
     package: 'com.iqcarplay.app',
-    versionCode: 2,
+    versionCode: 3,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-foreground.png',
       monochromeImage: './assets/adaptive-monochrome.png',
@@ -37,6 +37,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'android.permission.FOREGROUND_SERVICE',
       'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
       'android.permission.WAKE_LOCK',
+      // the phone's music for the app's player and the car's "My music" (Android 13+);
+      // Android 8–12 use READ_EXTERNAL_STORAGE, declared with maxSdkVersion 32 in the iqc-device module
+      'android.permission.READ_MEDIA_AUDIO',
     ],
     blockedPermissions: [
       'android.permission.READ_PHONE_STATE',
@@ -46,9 +49,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'android.permission.RECORD_AUDIO',
       'android.permission.WRITE_CONTACTS',
       'android.permission.SYSTEM_ALERT_WINDOW',
-      'android.permission.READ_EXTERNAL_STORAGE',
-      // the phone's music for the app's player and the car's "My music"
-      'android.permission.READ_MEDIA_AUDIO',
       'android.permission.WRITE_EXTERNAL_STORAGE',
     ],
   },
