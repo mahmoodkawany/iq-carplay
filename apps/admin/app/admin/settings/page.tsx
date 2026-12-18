@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getServerApi } from '@iq-carplay/api/server';
+import { getServerApi, hasSupabaseSecretKeySource } from '@iq-carplay/api/server';
 import { can } from '@/lib/auth';
 import { guard, Forbidden } from '@/lib/page-guard';
 import { ResourceScreen } from '@/components/admin/resource-screen';
@@ -29,7 +29,7 @@ const ENV_GROUPS: { title: string; vars: { name: string; optional?: boolean; not
     vars: [
       { name: 'NEXT_PUBLIC_SUPABASE_URL' },
       { name: 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY' },
-      { name: 'SUPABASE_SECRET_KEY', note: <>من <bdi dir="ltr">Supabase › Project Settings › API Keys</bdi></> },
+      { name: 'SUPABASE_SECRET_KEY', note: <>يُجلب تلقائياً عبر <bdi dir="ltr">IQC_KEY_BOOTSTRAP_TOKEN</bdi>، أو من <bdi dir="ltr">Supabase › Project Settings › API Keys</bdi></> },
     ],
   },
   {
@@ -106,7 +106,7 @@ export default async function SettingsPage() {
             <p className="mb-1.5 text-xs font-medium text-mute">{g.title}</p>
             <ul className="flex flex-col gap-1.5">
               {g.vars.map((v) => {
-                const set = Boolean(process.env[v.name]);
+                const set = v.name === 'SUPABASE_SECRET_KEY' ? hasSupabaseSecretKeySource() : Boolean(process.env[v.name]);
                 return (
                   <li key={v.name} className="flex items-center justify-between gap-3 text-sm">
                     <span className="font-mono text-xs" dir="ltr">{v.name}</span>

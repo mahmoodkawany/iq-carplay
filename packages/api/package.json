@@ -7,7 +7,8 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./server": "./src/server.ts"
+    "./server": "./src/server.ts",
+    "./secret-key": "./src/secret-key.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

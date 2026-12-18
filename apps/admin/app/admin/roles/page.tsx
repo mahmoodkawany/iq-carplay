@@ -4,6 +4,7 @@ import { createSupabaseServer } from '@/lib/supabase/server';
 import { fmtDateTime } from '@/lib/format';
 import { Lamp, Notice, PageHeader, Panel, TD, TH, TR, Table, Tag } from '@/components/ui/primitives';
 import { AddAdminDialog, AdminRowControls, RoleMatrix } from './tools';
+import { hasSupabaseSecretKeySource } from '@iq-carplay/api/server';
 
 export const metadata: Metadata = { title: 'المدراء والصلاحيات' };
 
@@ -24,7 +25,7 @@ export default async function RolesPage() {
   const roleName = new Map(roleList.map((r) => [r.id, r.name_ar]));
   const grantMap: Record<number, number[]> = {};
   for (const g of grants.data ?? []) (grantMap[g.role_id as number] ??= []).push(g.permission_id as number);
-  const canCreateLogins = Boolean(process.env.SUPABASE_SECRET_KEY);
+  const canCreateLogins = hasSupabaseSecretKeySource();
 
   return (
     <>

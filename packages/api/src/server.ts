@@ -5,6 +5,9 @@ import { bearerToken } from './http/respond';
 import { verifyPlayIntegrity } from './integrity/play-integrity';
 import { QURAN_INTEGRATION_KEY, QuranProvider, resolveQuranSetup, type StoredQuranCredentials } from './quran/provider';
 import { SupabaseLicensingRepository } from './repo/supabase';
+import { resolveSupabaseSecretKey } from './secret-key';
+
+export { hasSupabaseSecretKeySource, resolveSupabaseSecretKey } from './secret-key';
 
 /**
  * Production wiring (Supabase + env). Used by the Next.js route handlers in
@@ -23,7 +26,7 @@ export function getServerApi(env: Record<string, string | undefined> = process.e
 async function build(env: Record<string, string | undefined>): Promise<IQCarPlayApi> {
   const config = await loadConfig(env);
   const url = required(env, 'NEXT_PUBLIC_SUPABASE_URL');
-  const secretKey = required(env, 'SUPABASE_SECRET_KEY');
+  const secretKey = await resolveSupabaseSecretKey(env);
   const publishableKey = required(env, 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY');
 
   const repo = new SupabaseLicensingRepository(url, secretKey, publishableKey);

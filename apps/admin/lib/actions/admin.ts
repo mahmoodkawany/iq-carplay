@@ -130,7 +130,7 @@ export async function addAdmin(input: {
     return { ok: false, error: 'تعيين دور المدير العام يتطلب أن تكون مديراً عاماً.' };
   }
 
-  const service = createSupabaseService();
+  const service = await createSupabaseService();
   if (!service) return { ok: false, error: 'أضف SUPABASE_SECRET_KEY في Vercel لإنشاء حسابات المدراء من هنا.' };
 
   const password = tempPassword();

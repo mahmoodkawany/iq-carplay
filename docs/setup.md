@@ -66,6 +66,7 @@ pnpm keys:generate
 - **Install Command:** `pnpm install` (من جذر المستودع؛ Vercel يكتشف pnpm workspaces)
 - **Environment Variables:** كل ما في `.env.example` (مفاتيح Supabase من **Project Settings → API Keys**)
 - `SUPABASE_SECRET_KEY` لا يُضاف أبداً بالبادئة `NEXT_PUBLIC_`.
+- بديل تلقائي لـ `SUPABASE_SECRET_KEY`: الدالة `supabase/functions/iqc-server-key` (منشورة بـ `verify_jwt = false`) تعطي الخادم مفتاح المشروع السري عند تقديم `IQC_KEY_BOOTSTRAP_TOKEN` المحفوظ في Vercel، فلا حاجة لنسخ المفتاح يدوياً. امتلاك هذا الرمز يساوي امتلاك المفتاح السري نفسه. للتدوير: رمز عشوائي جديد ← ضع SHA-256 له في الدالة وأعد نشرها ← حدّث المتغير في Vercel وأعد النشر.
 
 بعد النشر: `GET https://YOUR-DOMAIN/api/v1/health` يجب أن يعيد `{"ok":true,"configured":true,...}`.
 

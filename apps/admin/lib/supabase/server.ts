@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
+import { resolveSupabaseSecretKey } from '@iq-carplay/api/secret-key';
 
 export function supabaseEnv() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -29,11 +30,17 @@ export async function createSupabaseServer() {
 
 /**
  * Service-role client. SERVER ONLY, used for the few operations that need it
- * (creating admin login accounts). Returns null when the secret key is not set.
+ * (creating admin login accounts). Returns null when no secret key is available
+ * (neither SUPABASE_SECRET_KEY nor the iqc-server-key Edge Function).
  */
-export function createSupabaseService() {
+export async function createSupabaseService() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const secret = process.env.SUPABASE_SECRET_KEY;
-  if (!url || !secret) return null;
+  if (!url) return null;
+  let secret: string;
+  try {
+    secret = await resolveSupabaseSecretKey();
+  } catch {
+    return null;
+  }
   return createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
 }

@@ -1,2 +1,6 @@
 # Supabase CLI project config (supabase link / supabase db push)
 project_id = "iq-carplay"
+
+[functions.iqc-server-key]
+# Does its own auth (IQC_KEY_BOOTSTRAP_TOKEN); see supabase/functions/iqc-server-key/index.ts
+verify_jwt = false
