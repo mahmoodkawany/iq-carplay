@@ -190,7 +190,7 @@ const ar = {
   'reminder.channel_news': 'إشعارات IQ CarPlay',
 
   'section.unsupported': 'هذا القسم غير مدعوم في هذا الإصدار من التطبيق.',
-  'car.tv': 'صوت القنوات',
+  'car.tv': 'البث المباشر',
   'car.all_surahs': 'كل السور',
   'car.locked': 'انتهى الاشتراك',
   'car.locked_body': 'جدّد الاشتراك من الهاتف',
@@ -423,7 +423,7 @@ const ku: Dict = {
   'reminder.channel_news': 'ئاگادارکردنەوەکانی IQ CarPlay',
 
   'section.unsupported': 'ئەم بەشە لەم وەشانەی ئەپدا پشتگیری ناکرێت.',
-  'car.tv': 'دەنگی کەناڵەکان',
+  'car.tv': 'پەخشی ڕاستەوخۆ',
   'car.all_surahs': 'هەموو سوورەتەکان',
   'car.locked': 'بەشداریکردن بەسەرچوو',
   'car.locked_body': 'لە مۆبایلەکەوە نوێی بکەرەوە',
@@ -653,7 +653,7 @@ const en: Dict = {
   'reminder.channel_news': 'IQ CarPlay notifications',
 
   'section.unsupported': 'This section isn’t supported in this version of the app.',
-  'car.tv': 'TV channel audio',
+  'car.tv': 'Live TV',
   'car.all_surahs': 'All surahs',
   'car.locked': 'Subscription ended',
   'car.locked_body': 'Renew from your phone',
