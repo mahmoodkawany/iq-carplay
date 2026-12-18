@@ -1,4 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
+import { ParkedGuard } from '../../src/components/ParkedGuard';
 import { SafeWebView } from '../../src/components/SafeWebView';
 import { Screen } from '../../src/components/Screen';
 import { Empty } from '../../src/components/StateView';
@@ -27,7 +28,9 @@ export default function WebsiteView() {
   }
   return (
     <Screen title={site.name} scroll={false} bleed>
-      <SafeWebView url={site.url} allowedHosts={hosts} />
+      <ParkedGuard>
+        <SafeWebView url={site.url} allowedHosts={hosts} />
+      </ParkedGuard>
     </Screen>
   );
 }

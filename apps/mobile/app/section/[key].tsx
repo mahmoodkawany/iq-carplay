@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from '../../src/components/Button';
 import { Icon } from '../../src/components/Icon';
+import { ParkedGuard } from '../../src/components/ParkedGuard';
 import { SafeWebView } from '../../src/components/SafeWebView';
 import { SafetyGate } from '../../src/components/SafetyGate';
 import { Screen } from '../../src/components/Screen';
@@ -50,7 +51,9 @@ export default function GenericSection() {
       const hosts = Array.isArray(cfg.allowed_hosts) ? (cfg.allowed_hosts as unknown[]).filter((h): h is string => typeof h === 'string') : [];
       return (
         <Screen title={title} scroll={false} bleed>
-          <SafeWebView url={url} allowedHosts={hosts.length ? hosts : [new URL(url).hostname]} />
+          <ParkedGuard>
+            <SafeWebView url={url} allowedHosts={hosts.length ? hosts : [new URL(url).hostname]} />
+          </ParkedGuard>
         </Screen>
       );
     }
@@ -59,7 +62,9 @@ export default function GenericSection() {
       return (
         <Screen title={title}>
           <SafetyGate>
-            <InlineVideo url={url} />
+            <ParkedGuard>
+              <InlineVideo url={url} />
+            </ParkedGuard>
           </SafetyGate>
         </Screen>
       );

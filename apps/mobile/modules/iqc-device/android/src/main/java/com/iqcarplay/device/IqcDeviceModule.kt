@@ -12,6 +12,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.iqcarplay.device.car.CarArt
 import com.iqcarplay.device.car.CarCatalogStore
+import com.iqcarplay.device.car.CarUxWatcher
 import com.iqcarplay.device.car.LocalMusic
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
@@ -137,6 +138,14 @@ class IqcDeviceModule : Module() {
         )
       }
       list.toString()
+    }
+
+    /**
+     * Running on a car's own screen (Android Automotive OS): true while the car is moving and
+     * video/browsing must stop; null on phones.
+     */
+    Function("carUxRestricted") {
+      CarUxWatcher.restricted(context)
     }
 
     /** Music access changed or files were added: re-read the library and refresh the car. */

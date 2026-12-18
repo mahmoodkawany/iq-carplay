@@ -5,6 +5,9 @@
   <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
 
   <application>
+    <!-- Android Automotive OS only: driving restrictions (CarUxWatcher); absent on phones -->
+    <uses-library android:name="android.car" android:required="false" />
+
     <!-- Android Auto finds the app through this media library service -->
     <service
         android:name="com.iqcarplay.device.car.IqcCarService"

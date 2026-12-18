@@ -8,6 +8,7 @@ import { Banner } from '../../src/components/Banner';
 import { Button } from '../../src/components/Button';
 import { FavButton } from '../../src/components/FavButton';
 import { ListRow } from '../../src/components/ListRow';
+import { ParkedGuard } from '../../src/components/ParkedGuard';
 import { SafetyGate } from '../../src/components/SafetyGate';
 import { Screen } from '../../src/components/Screen';
 import { Empty } from '../../src/components/StateView';
@@ -49,7 +50,9 @@ export default function TvPlayerScreen() {
       actions={<FavButton item={{ kind: 'channel', id: channel.id, title: name, image: channel.logo_url }} />}
     >
       <SafetyGate>
-        <Player key={channel.id} channel={channel} />
+        <ParkedGuard>
+          <Player key={channel.id} channel={channel} />
+        </ParkedGuard>
         <OtherChannels current={channel.id} />
       </SafetyGate>
     </Screen>

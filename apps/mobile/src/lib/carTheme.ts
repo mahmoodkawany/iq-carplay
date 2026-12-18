@@ -15,10 +15,12 @@ export interface CarPrefs {
   layout: 'grid' | 'list';
   /** station and channel logos instead of drawn tiles */
   logos: boolean;
+  /** websites, YouTube and live TV on the car's own screen — only while parked, stopped when driving */
+  parkedVideo: boolean;
 }
 
 export const CAR_TABS: CarTab[] = ['home', 'quran', 'radio', 'tv', 'music', 'favorites', 'recent'];
-export const DEFAULT_CAR: CarPrefs = { theme: 'vivid', tabs: ['home', 'quran', 'radio', 'music'], layout: 'grid', logos: true };
+export const DEFAULT_CAR: CarPrefs = { theme: 'vivid', tabs: ['home', 'quran', 'radio', 'music'], layout: 'grid', logos: true, parkedVideo: false };
 export const MAX_CAR_TABS = 4;
 
 export const CAR_THEMES: { id: CarThemeName; name: Record<Locale, string> }[] = [
@@ -92,5 +94,6 @@ export function normalizeCarPrefs(saved: Partial<CarPrefs> | undefined | null): 
     tabs: tabs.length ? tabs : DEFAULT_CAR.tabs,
     layout: saved?.layout === 'list' ? 'list' : 'grid',
     logos: saved?.logos !== false,
+    parkedVideo: saved?.parkedVideo === true,
   };
 }

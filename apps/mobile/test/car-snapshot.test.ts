@@ -60,7 +60,7 @@ function input(over: Partial<CarSnapshotInput> = {}): CarSnapshotInput {
 
 describe('Android Auto catalogue', () => {
   it('carries the car look, station logos and category headings', () => {
-    const car = { theme: 'emerald' as const, tabs: ['music' as const, 'home' as const], layout: 'list' as const, logos: false };
+    const car = { theme: 'emerald' as const, tabs: ['music' as const, 'home' as const], layout: 'list' as const, logos: false, parkedVideo: false };
     const s = buildCarSnapshot(input({ car }));
     expect(s.car).toEqual(car);
     expect(s.locale).toBe('ar');
@@ -122,5 +122,15 @@ describe('Android Auto catalogue', () => {
     expect(carSnapshotKey(a)).toBe(carSnapshotKey(b));
     const c = buildCarSnapshot(input({ favorites: [] }));
     expect(carSnapshotKey(c)).not.toBe(carSnapshotKey(a));
+  });
+});
+
+describe('car look preferences', () => {
+  it('keeps video and browsing on the car screen off unless turned on, and at most 4 known tabs', async () => {
+    const { normalizeCarPrefs } = await import('../src/lib/carTheme');
+    expect(normalizeCarPrefs(undefined)).toMatchObject({ theme: 'vivid', parkedVideo: false, layout: 'grid', logos: true });
+    expect(normalizeCarPrefs({ parkedVideo: true }).parkedVideo).toBe(true);
+    expect(normalizeCarPrefs({ tabs: ['music', 'music', 'bogus' as never, 'home', 'radio', 'tv', 'quran'] }).tabs).toEqual(['music', 'home', 'radio', 'tv']);
+    expect(normalizeCarPrefs({ theme: 'neon' as never }).theme).toBe('vivid');
   });
 });

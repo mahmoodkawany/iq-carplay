@@ -20,6 +20,7 @@ interface IqcDeviceNative {
   musicPermission(): string;
   listSongs(): Promise<string>;
   musicChanged(): void;
+  carUxRestricted(): boolean | null;
   lastCrash(): string | null;
   clearCrash(): void;
   showCrash(text: string): void;
@@ -117,4 +118,12 @@ export async function listSongs(): Promise<PhoneSong[]> {
 
 export function musicChanged(): void {
   if (native) native.musicChanged();
+}
+
+/**
+ * On a car's own screen (Android Automotive OS): true while driving restrictions are active.
+ * null on phones and where the native module is absent.
+ */
+export function carUxRestricted(): boolean | null {
+  return native ? native.carUxRestricted() : null;
 }

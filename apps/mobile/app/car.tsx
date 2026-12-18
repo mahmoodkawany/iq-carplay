@@ -8,6 +8,7 @@ import { Screen } from '../src/components/Screen';
 import { Txt } from '../src/components/Txt';
 import { useI18n } from '../src/i18n/use';
 import { carTileUri } from '../src/lib/carArt';
+import { onCarScreen } from '../src/lib/parked';
 import { CAR_TABS, CAR_THEMES, carColors, MAX_CAR_TABS, type CarTab, type CarThemeName } from '../src/lib/carTheme';
 import { prefsStore, setCarPrefs } from '../src/lib/prefs';
 import { useStore } from '../src/lib/store';
@@ -156,6 +157,21 @@ export default function CarSettingsScreen() {
         />
       </Group>
 
+      <Group title={t('carset.parked')}>
+        <Chips
+          value={car.parkedVideo ? 'on' : 'off'}
+          onChange={(id) => setCarPrefs({ parkedVideo: id === 'on' })}
+          items={[
+            { id: 'off', label: t('carset.parked_off') },
+            { id: 'on', label: t('carset.parked_on') },
+          ]}
+        />
+        <View style={styles.note}>
+          <Icon name={onCarScreen ? 'check-decagram' : 'clock-outline'} size={22} color={onCarScreen ? p.lamp.active : p.dim} />
+          <Txt v="caption" tone="dim" style={styles.flex}>{onCarScreen ? t('carset.parked_supported') : t('carset.parked_waiting')}</Txt>
+        </View>
+      </Group>
+
       <ListRow
         title={t('music.title')}
         subtitle={t('music.why')}
@@ -212,4 +228,6 @@ const styles = StyleSheet.create({
   tabList: { gap: SPACE.sm },
   order: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   center: { alignItems: 'center', justifyContent: 'center' },
+  note: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },
+  flex: { flex: 1 },
 });

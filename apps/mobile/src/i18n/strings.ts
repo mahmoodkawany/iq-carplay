@@ -230,6 +230,14 @@ const ar = {
   'carset.preview': 'معاينة',
   'carset.applied': 'يُطبّق في السيارة خلال ثوانٍ.',
   'carset.limits': 'Android Auto ترسم واجهته Google، ويتحكم التطبيق بالمحتوى والصور والتبويبات والألوان فقط.',
+  'parked.title': 'متاح عند توقف السيارة فقط',
+  'parked.body': 'يتوقف الفيديو والتصفح على شاشة السيارة أثناء القيادة، ويعود عند التوقف.',
+  'parked.off': 'فعّل «المواقع واليوتيوب والبث عند التوقف» من الإعدادات ← شكل السيارة.',
+  'carset.parked': 'المواقع واليوتيوب والبث على شاشة السيارة',
+  'carset.parked_on': 'تشغيل عند التوقف',
+  'carset.parked_off': 'إيقاف',
+  'carset.parked_supported': 'هذه السيارة تدعمها: تعمل عند التوقف فقط، وتتوقف تلقائياً عند الحركة.',
+  'carset.parked_waiting': 'Android Auto لا يدعمها بعد. Google تطرحها لهواتف Android 17 والسيارات المتوافقة، وعند وصولها تعمل عند التوقف فقط.',
 } as const;
 
 export type StringKey = keyof typeof ar;
@@ -463,6 +471,14 @@ const ku: Dict = {
   'carset.preview': 'پێشبینین',
   'carset.applied': 'لە چەند چرکەیەکدا لە ئۆتۆمبێلدا جێبەجێ دەبێت.',
   'carset.limits': 'ڕووکاری Android Auto گووگڵ دروستی دەکات؛ ئەپەکە تەنها ناوەڕۆک و وێنە و تاب و ڕەنگەکان کۆنترۆڵ دەکات.',
+  'parked.title': 'تەنها کاتی وەستانی ئۆتۆمبێل بەردەستە',
+  'parked.body': 'ڤیدیۆ و گەڕان لەسەر شاشەی ئۆتۆمبێل لە کاتی لێخوڕیندا ڕادەگیرێن و لە کاتی وەستاندا دەگەڕێنەوە.',
+  'parked.off': '«ماڵپەڕ و یوتیوب و پەخش لە کاتی وەستان» لە ڕێکخستنەکان ← شێوەی ئۆتۆمبێل چالاک بکە.',
+  'carset.parked': 'ماڵپەڕ و یوتیوب و پەخش لەسەر شاشەی ئۆتۆمبێل',
+  'carset.parked_on': 'کار بکات لە کاتی وەستان',
+  'carset.parked_off': 'کوژاندنەوە',
+  'carset.parked_supported': 'ئەم ئۆتۆمبێلە پشتگیری دەکات: تەنها لە کاتی وەستان کار دەکات و لە کاتی جوڵەدا خۆکارانە ڕادەگیرێت.',
+  'carset.parked_waiting': 'Android Auto هێشتا پشتگیری ناکات. گووگڵ بۆ مۆبایلی Android 17 و ئۆتۆمبێلە گونجاوەکان دەیهێنێت، کاتێک هات تەنها لە کاتی وەستان کار دەکات.',
 };
 
 const en: Dict = {
@@ -693,6 +709,14 @@ const en: Dict = {
   'carset.preview': 'Preview',
   'carset.applied': 'Applied in the car within seconds.',
   'carset.limits': 'Google draws the Android Auto screens; the app controls content, artwork, tabs and colours.',
+  'parked.title': 'Available only while parked',
+  'parked.body': 'Video and browsing on the car screen stop while driving and come back when you park.',
+  'parked.off': 'Turn on “Websites, YouTube and live TV while parked” in Settings › Car look.',
+  'carset.parked': 'Websites, YouTube and live TV on the car screen',
+  'carset.parked_on': 'On while parked',
+  'carset.parked_off': 'Off',
+  'carset.parked_supported': 'This car supports it: works only while parked and stops automatically when the car moves.',
+  'carset.parked_waiting': "Android Auto doesn't support this yet. Google is bringing it to Android 17 phones and compatible cars; when it arrives it works only while parked.",
 };
 
 export const STRINGS: Record<'ar' | 'ku' | 'en', Dict> = { ar, ku, en };
