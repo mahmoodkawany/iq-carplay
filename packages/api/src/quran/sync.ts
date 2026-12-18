@@ -184,6 +184,8 @@ export function planResources(
 // Applying the plan
 // ---------------------------------------------------------------------------
 export interface QuranSyncSummary {
+  /** Quran Foundation environment the catalogue came from (a change triggers a new sync) */
+  env?: string;
   reciters_remote: number;
   reciters_linked: number;
   reciters_added: number;
@@ -263,6 +265,7 @@ export async function syncQuranCatalog(q: QuranClient, db: Db): Promise<QuranSyn
   }
 
   return {
+    env: q.env,
     reciters_remote: remoteReciters.length,
     reciters_linked: plan.links.length,
     reciters_added: plan.inserts.length,
@@ -351,7 +354,8 @@ export class QuranCatalogSync implements QuranCatalogSyncer {
     if (this.now() - this.lastCheck < this.opts.checkEveryMs) return false;
     this.lastCheck = this.now();
     const s = await this.state();
-    if (s.synced_at && this.now() - Date.parse(s.synced_at) < this.opts.maxAgeMs) return false;
+    const sameEnv = !s.summary?.env || s.summary.env === q.env;
+    if (s.synced_at && sameEnv && this.now() - Date.parse(s.synced_at) < this.opts.maxAgeMs) return false;
     const r = await this.run(q);
     return r.ran && r.ok;
   }

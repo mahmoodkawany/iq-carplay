@@ -74,11 +74,7 @@ export async function QuranStatus({ admin }: { admin: AdminContext }) {
       </Panel>
 
       <Panel className="xl:col-span-3" title="المفاتيح" description="من Quran Foundation Developer Console ← Credentials.">
-        {fromEnv ? (
-          <Notice>
-            المفاتيح مأخوذة الآن من متغيرات Vercel (QURAN_FOUNDATION_*) ولها الأولوية. لإدارتها من هنا احذف تلك المتغيرات من Vercel وأعد النشر.
-          </Notice>
-        ) : !master.ok ? (
+        {!master.ok ? (
           <Notice tone="warn">
             يحفظ الخادم المفاتيح مشفّرة بمفتاح IQC_MASTER_KEYS، وهو غير مضبوط بعد في Vercel. أكمل إعداد الخادم مرة واحدة من{' '}
             <Link href="/admin/settings" className="text-cyan underline">إعدادات النظام</Link>، ثم ارجع إلى هنا.
@@ -86,11 +82,18 @@ export async function QuranStatus({ admin }: { admin: AdminContext }) {
         ) : !canEdit ? (
           <Notice>تعديل المفاتيح يتطلب صلاحية «حفظ وتدوير بيانات الاعتماد السرية».</Notice>
         ) : (
-          <QuranCredentialsForm
-            hasSaved={Boolean(stored?.credentials.client_secret)}
-            environment={stored?.environment === 'production' ? 'production' : 'prelive'}
-            scopes={stored?.scopes ?? ''}
-          />
+          <>
+            {fromEnv ? (
+              <Notice className="mb-4">
+                المفاتيح الحالية من متغيرات Vercel (QURAN_FOUNDATION_*). المفاتيح التي تحفظها هنا تُستخدم بدلاً منها خلال دقيقة، فلا حاجة لتعديل Vercel.
+              </Notice>
+            ) : null}
+            <QuranCredentialsForm
+              hasSaved={Boolean(stored?.credentials.client_secret)}
+              environment={stored?.environment === 'production' ? 'production' : 'prelive'}
+              scopes={stored?.scopes ?? ''}
+            />
+          </>
         )}
       </Panel>
     </div>

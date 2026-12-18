@@ -3,9 +3,10 @@ import { CORE_QURAN_SCOPES, DEFAULT_QURAN_SCOPES, loadQuranConfig, QuranClient, 
 
 /**
  * Where the Quran Foundation credentials come from:
- *  1. server env (QURAN_FOUNDATION_*), if set — takes precedence;
- *  2. otherwise the admin panel: values encrypted with IQC_MASTER_KEYS and
- *     stored in api_credentials (the database never holds plaintext).
+ *  1. the admin panel, once keys are saved there: values encrypted with
+ *     IQC_MASTER_KEYS in api_credentials (the database never holds plaintext) —
+ *     so an admin can switch to production keys without touching Vercel;
+ *  2. otherwise server env (QURAN_FOUNDATION_*).
  */
 
 export const QURAN_INTEGRATION_KEY = 'quran_foundation';
@@ -52,6 +53,8 @@ export async function resolveQuranSetup(opts: {
   masterKeys: MasterKey[];
   loadStored: () => Promise<StoredQuranCredentials | null>;
 }): Promise<QuranSetupState> {
+  const fromPanel = await resolvePanel(opts);
+  if (fromPanel.state !== 'off') return fromPanel;
   try {
     const fromEnv = loadQuranConfig(opts.env);
     if (fromEnv) {
@@ -60,7 +63,10 @@ export async function resolveQuranSetup(opts: {
   } catch (e) {
     return { state: 'invalid', message: (e as Error).message };
   }
+  return { state: 'off' };
+}
 
+async function resolvePanel(opts: { masterKeys: MasterKey[]; loadStored: () => Promise<StoredQuranCredentials | null> }): Promise<QuranSetupState> {
   const stored = await opts.loadStored();
   const id = stored?.credentials.client_id;
   const secret = stored?.credentials.client_secret;

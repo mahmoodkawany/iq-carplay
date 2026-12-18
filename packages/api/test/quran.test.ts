@@ -199,18 +199,18 @@ describe('Quran Foundation keys entered in the admin panel', () => {
     };
   }
 
-  it('decrypts panel-entered keys; env vars take precedence', async () => {
+  it('decrypts panel-entered keys; they take precedence over env vars', async () => {
     const s = await stored();
     const fromPanel = await resolveQuranSetup({ env: {}, masterKeys: master, loadStored: async () => s });
     expect(fromPanel).toMatchObject({ state: 'ready', source: 'panel', config: { clientId: 'panel-client', clientSecret: 'panel-secret', env: 'prelive' } });
     if (fromPanel.state === 'ready') expect(fromPanel.config.scopes).toContain('content.tafsirs.read');
 
-    const fromEnv = await resolveQuranSetup({
-      env: { QURAN_FOUNDATION_CLIENT_ID: 'env-client', QURAN_FOUNDATION_CLIENT_SECRET: 'env-secret' },
-      masterKeys: master,
-      loadStored: async () => s,
-    });
-    expect(fromEnv).toMatchObject({ state: 'ready', source: 'env', config: { clientId: 'env-client' } });
+    const env = { QURAN_FOUNDATION_CLIENT_ID: 'env-client', QURAN_FOUNDATION_CLIENT_SECRET: 'env-secret' };
+    const both = await resolveQuranSetup({ env, masterKeys: master, loadStored: async () => s });
+    expect(both).toMatchObject({ state: 'ready', source: 'panel', config: { clientId: 'panel-client' } });
+
+    const envOnly = await resolveQuranSetup({ env, masterKeys: master, loadStored: async () => ({ ...s, credentials: {} }) });
+    expect(envOnly).toMatchObject({ state: 'ready', source: 'env', config: { clientId: 'env-client' } });
   });
 
   it('needs IQC_MASTER_KEYS, and a wrong key fails closed without leaking anything', async () => {
