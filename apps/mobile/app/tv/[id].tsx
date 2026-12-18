@@ -2,8 +2,8 @@ import { useEvent } from 'expo';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Banner } from '../../src/components/Banner';
 import { Button } from '../../src/components/Button';
 import { FavButton } from '../../src/components/FavButton';
@@ -59,35 +59,58 @@ export default function TvPlayerScreen() {
   );
 }
 
+// a dead or frozen stream often never reports an error: no picture in this time counts as one
+const STALL_MS = 20_000;
+
 function Player({ channel }: { channel: Channel }) {
   useKeepAwake();
   const { t, locale } = useI18n();
   const { width, height } = useWindowDimensions();
-  const urls = [channel.stream_url, channel.backup_url].filter((u): u is string => !!u);
+  const urls = useMemo(
+    () => [channel.stream_url, channel.backup_url].filter((u): u is string => !!u),
+    [channel.stream_url, channel.backup_url],
+  );
   const [index, setIndex] = useState(0);
-  const triedBackup = useRef(false);
+  const [failed, setFailed] = useState(false);
 
   const player = useVideoPlayer({ uri: urls[0]! }, (pl) => {
     pl.play();
   });
   const { status } = useEvent(player, 'statusChange', { status: player.status });
 
-  useEffect(() => {
-    if (status === 'error' && !triedBackup.current && urls[1]) {
-      triedBackup.current = true;
+  const switchOrGiveUp = useCallback(() => {
+    if (index === 0 && urls[1]) {
       setIndex(1);
       player.replace({ uri: urls[1] });
       player.play();
+    } else {
+      setFailed(true);
+      player.pause();
     }
-  }, [status, player, urls]);
+  }, [index, urls, player]);
 
-  const failed = status === 'error' && (triedBackup.current || !urls[1]);
+  useEffect(() => {
+    if (failed || status === 'readyToPlay') return;
+    if (status === 'error') {
+      switchOrGiveUp();
+      return;
+    }
+    const timer = setTimeout(switchOrGiveUp, STALL_MS);
+    return () => clearTimeout(timer);
+  }, [status, failed, switchOrGiveUp]);
+
   const videoHeight = Math.min(Math.round((width - SPACE.lg * 2) * 9 / 16), Math.round(height * 0.62));
 
   return (
     <View style={styles.playerWrap}>
       <View style={[styles.video, { height: videoHeight }]}>
-        <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls allowsPictureInPicture contentFit="contain" />
+        {/* textureView: a SurfaceView draws black inside a scrolling, rounded container on many phones */}
+        <VideoView player={player} style={StyleSheet.absoluteFill} surfaceType="textureView" nativeControls allowsPictureInPicture contentFit="contain" />
+        {status !== 'readyToPlay' && !failed ? (
+          <View style={styles.loading} pointerEvents="none">
+            <ActivityIndicator size="large" color="#fff" />
+          </View>
+        ) : null}
       </View>
       {index === 1 && status !== 'readyToPlay' && !failed ? <Banner icon="swap-horizontal" text={t('tv.trying_backup')} /> : null}
       {failed ? (
@@ -97,7 +120,7 @@ function Player({ channel }: { channel: Channel }) {
           text={t('tv.error')}
           action={t('tv.retry')}
           onPress={() => {
-            triedBackup.current = false;
+            setFailed(false);
             setIndex(0);
             player.replace({ uri: urls[0]! });
             player.play();
@@ -151,5 +174,6 @@ function OtherChannels({ current }: { current: string }) {
 const styles = StyleSheet.create({
   playerWrap: { gap: SPACE.md },
   video: { width: '100%', backgroundColor: '#000', borderRadius: 16, overflow: 'hidden' },
+  loading: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   list: { gap: SPACE.sm, marginTop: SPACE.md },
 });

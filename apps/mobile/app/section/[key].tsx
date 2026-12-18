@@ -107,7 +107,7 @@ function InlineVideo({ url }: { url: string }) {
   return (
     <View style={styles.videoWrap}>
       <View style={styles.video}>
-        <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls allowsPictureInPicture contentFit="contain" />
+        <VideoView player={player} style={StyleSheet.absoluteFill} surfaceType="textureView" nativeControls allowsPictureInPicture contentFit="contain" />
       </View>
       {status === 'error' ? <Txt tone="danger" align="center">{t('tv.error')}</Txt> : null}
     </View>
