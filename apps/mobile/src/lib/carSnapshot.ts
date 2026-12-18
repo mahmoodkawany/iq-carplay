@@ -171,6 +171,7 @@ export function buildCarSnapshot(input: CarSnapshotInput): CarSnapshot {
       news_none: t('car.news_none'),
       tts_missing: t('car.tts_missing'),
       dua: t('faith.dua'),
+      weather: t('car.weather'),
     },
     radio,
     tv,

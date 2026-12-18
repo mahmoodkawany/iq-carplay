@@ -11,7 +11,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: 'IQ CarPlay',
   slug: 'iq-carplay',
   scheme: 'iqcarplay',
-  version: '1.3.0',
+  version: '1.4.0',
   orientation: 'default',
   userInterfaceStyle: 'automatic',
   icon: './assets/icon.png',
@@ -21,7 +21,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   web: { bundler: 'metro', output: 'single' },
   android: {
     package: 'com.iqcarplay.app',
-    versionCode: 5,
+    versionCode: 6,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-foreground.png',
       monochromeImage: './assets/adaptive-monochrome.png',

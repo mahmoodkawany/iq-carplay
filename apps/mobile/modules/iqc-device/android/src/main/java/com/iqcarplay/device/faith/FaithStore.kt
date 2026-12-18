@@ -28,6 +28,11 @@ internal data class FaithConfig(
   val stopLabel: String,
   val channelName: String,
   val adhanLabel: String,
+  val weatherEnabled: Boolean = false,
+  /** our server's /api/v1/weather?city=… — returns the Arabic sentence to read */
+  val weatherUrl: String? = null,
+  val weatherTitle: String = "نشرة الطقس",
+  val weatherCity: String? = null,
 ) {
   fun adhanUrlFor(prayer: String): String? = if (prayer == "fajr") fajrUrl ?: adhanUrl else adhanUrl
 
@@ -39,6 +44,7 @@ internal data class FaithConfig(
       val dua = o.optJSONObject("dua") ?: JSONObject()
       val adhan = o.optJSONObject("adhan") ?: JSONObject()
       val labels = o.optJSONObject("labels") ?: JSONObject()
+      val weather = o.optJSONObject("weather") ?: JSONObject()
       val times = mutableListOf<AdhanTime>()
       adhan.optJSONArray("times")?.let { a ->
         for (i in 0 until a.length()) {
@@ -59,6 +65,10 @@ internal data class FaithConfig(
         stopLabel = labels.optString("stop").ifBlank { "إيقاف" },
         channelName = labels.optString("channel").ifBlank { "الأذان" },
         adhanLabel = labels.optString("adhan").ifBlank { "الأذان" },
+        weatherEnabled = weather.optBoolean("enabled", false),
+        weatherUrl = https(weather, "url"),
+        weatherTitle = weather.optString("title").ifBlank { "نشرة الطقس" },
+        weatherCity = if (weather.isNull("city")) null else weather.optString("city").takeIf { it.isNotBlank() },
       )
     }
 
@@ -91,6 +101,7 @@ internal object FaithStore {
     }
   }
 
+  /** The car greeting (travel prayer and/or weather) is given at most once per window. */
   fun duaPlayedWithin(context: Context, now: Long, windowMs: Long): Boolean {
     val last = prefs(context).getLong(DUA_LAST, 0L)
     return now - last in 0 until windowMs
@@ -171,6 +182,26 @@ internal object AudioCache {
         part.copyTo(target, overwrite = true)
         part.delete()
       }
+    } finally {
+      conn.disconnect()
+    }
+  }
+}
+
+/** Fetches today's weather sentence from our server (no personal data is sent). */
+internal object WeatherFetch {
+  fun speech(url: String): String? {
+    val conn = URL(url).openConnection() as HttpURLConnection
+    return try {
+      conn.connectTimeout = 10_000
+      conn.readTimeout = 10_000
+      conn.setRequestProperty("Accept", "application/json")
+      conn.setRequestProperty("User-Agent", "IQCarPlay")
+      if (conn.responseCode != HttpURLConnection.HTTP_OK) return null
+      val body = conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+      JSONObject(body).optString("speech").takeIf { it.isNotBlank() }
+    } catch (e: Exception) {
+      null
     } finally {
       conn.disconnect()
     }

@@ -303,7 +303,7 @@ const ar = {
   'carbook.n_oil_due_body': 'بعد التغيير اضغط «غيّرت الزيت اليوم» في دفتر السيارة.',
   'carbook.n_odo': 'كم يشير عدّاد سيارتك الآن؟',
   'carbook.n_odo_body': 'حدّث الكيلومترات ليبقى موعد تغيير الزيت دقيقاً.',
-  'faith.title': 'الأذان ودعاء السفر',
+  'faith.title': 'الأذان والدعاء والطقس',
   'faith.dua': 'دعاء السفر',
   'faith.dua_desc': 'يُشغَّل تلقائياً في سماعات السيارة عند توصيل الهاتف بـ Android Auto، مرة واحدة كل 3 ساعات على الأكثر، ولا يقطع شيئاً تستمع إليه. وتجده أيضاً في «الرئيسية» في السيارة.',
   'faith.on': 'تشغيل',
@@ -344,6 +344,11 @@ const ar = {
   'car.news_outro': 'انتهت النشرة.',
   'car.news_none': 'لا توجد أخبار الآن',
   'car.tts_missing': 'ثبّت صوت القراءة العربي على الهاتف',
+  'faith.weather': 'نشرة الطقس',
+  'faith.weather_desc': 'عند توصيل الهاتف بالسيارة تسمع طقس مدينتك اليوم: الحالة والحرارة واحتمال المطر، مع تنبيه عند الضباب أو الرياح أو الطريق الزلق. تأتي بعد دعاء السفر إن كان مفعّلاً، مرة كل 3 ساعات على الأكثر.',
+  'faith.weather_failed': 'تعذّرت قراءة الطقس الآن. تحقق من الإنترنت ومن وجود صوت القراءة العربي.',
+  'faith.city_hint': 'تُستخدم لمواقيت الصلاة ونشرة الطقس.',
+  'car.weather': 'الطقس',
 } as const;
 
 export type StringKey = keyof typeof ar;
@@ -650,7 +655,7 @@ const ku: Dict = {
   'carbook.n_oil_due_body': 'دوای گۆڕین، لە دەفتەری ئۆتۆمبێل «ئەمڕۆ زەیتم گۆڕی» دابگرە.',
   'carbook.n_odo': 'کیلۆمەترژمێری ئۆتۆمبێلەکەت ئێستا چەند پیشان دەدات؟',
   'carbook.n_odo_body': 'کیلۆمەتر نوێ بکەرەوە بۆ ئەوەی وادەی گۆڕینی زەیت ورد بمێنێتەوە.',
-  'faith.title': 'بانگ و دوعای سەفەر',
+  'faith.title': 'بانگ و دوعا و کەشوهەوا',
   'faith.dua': 'دوعای سەفەر',
   'faith.dua_desc': 'کاتێک مۆبایلەکە بە Android Auto دەبەستیتەوە خۆکارانە لە بڵندگۆکانی ئۆتۆمبێل لێدەدرێت، لە هەر 3 کاتژمێرێکدا تەنها جارێک، و هیچ شتێک کە گوێی لێ دەگریت ناوەستێنێت. لە «سەرەکی»ی ئۆتۆمبێلیشدا هەیە.',
   'faith.on': 'کارپێکردن',
@@ -691,6 +696,11 @@ const ku: Dict = {
   'car.news_outro': 'هەواڵەکان تەواو بوون.',
   'car.news_none': 'ئێستا هیچ هەواڵێک نییە',
   'car.tts_missing': 'دەنگی خوێندنەوەی عەرەبی لەسەر مۆبایل دابمەزرێنە',
+  'faith.weather': 'هەواڵی کەشوهەوا',
+  'faith.weather_desc': 'کاتێک مۆبایلەکە بە ئۆتۆمبێلەوە دەبەستیتەوە کەشوهەوای ئەمڕۆی شارەکەت دەبیستیت: دۆخ و پلەی گەرما و ئەگەری باران، لەگەڵ ئاگادارکردنەوە بۆ تەم یان با یان ڕێگای خلیسک. دوای دوعای سەفەر دێت ئەگەر چالاک بێت، لە هەر 3 کاتژمێرێکدا جارێک.',
+  'faith.weather_failed': 'ئێستا خوێندنەوەی کەشوهەوا نەکرا. ئینتەرنێت و دەنگی خوێندنەوەی عەرەبی بپشکنە.',
+  'faith.city_hint': 'بۆ کاتەکانی نوێژ و هەواڵی کەشوهەوا بەکاردێت.',
+  'car.weather': 'کەشوهەوا',
 };
 
 const en: Dict = {
@@ -994,7 +1004,7 @@ const en: Dict = {
   'carbook.n_oil_due_body': 'After the change, tap “I changed the oil today” in the car logbook.',
   'carbook.n_odo': 'What does your odometer show now?',
   'carbook.n_odo_body': 'Update the kilometres to keep the oil reminder accurate.',
-  'faith.title': 'Adhan & travel prayer',
+  'faith.title': 'Adhan, prayer & weather',
   'faith.dua': 'Travel prayer',
   'faith.dua_desc': 'Plays automatically through the car\'s speakers when the phone connects to Android Auto, at most once every 3 hours, and never interrupts what you\'re listening to. Also on the car\'s Home tab.',
   'faith.on': 'On',
@@ -1035,6 +1045,11 @@ const en: Dict = {
   'car.news_outro': 'End of the news.',
   'car.news_none': 'No news right now',
   'car.tts_missing': 'Install the Arabic text-to-speech voice on the phone',
+  'faith.weather': 'Weather briefing',
+  'faith.weather_desc': 'When the phone connects to the car you hear today\'s weather for your city: conditions, temperature and chance of rain, with a warning for fog, strong wind or slippery roads. It follows the travel prayer if that is on, at most once every 3 hours.',
+  'faith.weather_failed': 'Couldn\'t read the weather right now. Check the internet and the Arabic text-to-speech voice.',
+  'faith.city_hint': 'Used for prayer times and the weather briefing.',
+  'car.weather': 'Weather',
 };
 
 export const STRINGS: Record<'ar' | 'ku' | 'en', Dict> = { ar, ku, en };

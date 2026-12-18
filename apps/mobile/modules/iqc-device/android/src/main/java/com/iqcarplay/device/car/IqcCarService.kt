@@ -26,10 +26,14 @@ import androidx.media3.session.SessionError
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.FutureCallback
 import com.google.common.util.concurrent.MoreExecutors
+import com.google.common.util.concurrent.SettableFuture
 import com.iqcarplay.device.R
 import com.iqcarplay.device.faith.AudioCache
+import com.iqcarplay.device.faith.FaithConfig
 import com.iqcarplay.device.faith.FaithStore
+import com.iqcarplay.device.faith.WeatherFetch
 import java.io.File
 import java.security.MessageDigest
 
@@ -324,22 +328,88 @@ class IqcCarService : MediaLibraryService() {
     )
   }
 
-  /** Android Auto (or the car's own media centre) connected: play the travel prayer once per trip. */
-  private fun maybePlayTravelDua() {
+  private fun weatherTile(c: CarCatalog?, cfg: FaithConfig, uri: String?, group: String? = null): MediaItem =
+    playable(WEATHER_ID, cfg.weatherTitle, cfg.weatherCity ?: "IQ CarPlay", svcArt(c, "weather"), MediaMetadata.MEDIA_TYPE_NEWS, uri, group)
+
+  /** Today's weather sentence from our server, spoken to a file by the phone. */
+  private fun weatherItem(): ListenableFuture<MediaItem>? {
+    val cfg = FaithStore.load(this) ?: return null
+    val url = cfg.weatherUrl ?: return null
+    val result = SettableFuture.create<MediaItem>()
+    Thread {
+      val speech = WeatherFetch.speech(url)
+      main.post {
+        if (speech == null) {
+          result.setException(UnsupportedOperationException("weather unavailable"))
+          return@post
+        }
+        Futures.addCallback(
+          speaker.speakToFile(textKey(speech), speech),
+          object : FutureCallback<File?> {
+            override fun onSuccess(file: File?) {
+              if (file == null) result.setException(UnsupportedOperationException(catalog()?.label("tts_missing", "No Arabic voice") ?: "No Arabic voice"))
+              else result.set(weatherTile(catalog(), cfg, Uri.fromFile(file).toString()))
+            }
+
+            override fun onFailure(t: Throwable) {
+              result.setException(t)
+            }
+          },
+          MoreExecutors.directExecutor(),
+        )
+      }
+    }.start()
+    return result
+  }
+
+  /**
+   * Android Auto (or the car's own media centre) connected: the travel prayer, then today's
+   * weather — once per trip (3 hours), and never over something the driver is listening to
+   * or has paused.
+   */
+  private fun greetCar() {
     val cfg = FaithStore.load(this) ?: return
-    if (!cfg.duaEnabled) return
     val state = player.playbackState
     if (player.isPlaying || state == Player.STATE_BUFFERING) return
-    // never replace something the driver paused
     if (player.mediaItemCount > 0 && state == Player.STATE_READY) return
+    val dua = if (cfg.duaEnabled) duaItem(catalog(), null, true) else null
+    val wantWeather = cfg.weatherEnabled && cfg.weatherUrl != null
+    if (dua == null && !wantWeather) return
     val now = System.currentTimeMillis()
     if (FaithStore.duaPlayedWithin(this, now, DUA_WINDOW_MS)) return
-    val item = duaItem(catalog(), null, true) ?: return
     FaithStore.markDuaPlayed(this, now)
     attemptById.clear()
-    player.setMediaItem(item)
-    player.prepare()
-    player.play()
+    val weather = if (wantWeather) weatherItem() else null
+    if (dua != null) {
+      player.setMediaItem(dua)
+      player.prepare()
+      player.play()
+    }
+    if (weather != null) {
+      Futures.addCallback(
+        weather,
+        object : FutureCallback<MediaItem> {
+          override fun onSuccess(item: MediaItem?) {
+            if (item == null) return
+            val current = player.currentMediaItem?.mediaId
+            val st = player.playbackState
+            when {
+              // still the travel prayer: the weather follows it
+              current == DUA_ID && st != Player.STATE_ENDED && st != Player.STATE_IDLE -> player.addMediaItem(item)
+              // nothing else started meanwhile
+              current == null || current == DUA_ID || st == Player.STATE_IDLE || st == Player.STATE_ENDED -> {
+                player.setMediaItem(item)
+                player.prepare()
+                player.play()
+              }
+            }
+          }
+
+          override fun onFailure(t: Throwable) {}
+        },
+        MoreExecutors.directExecutor(),
+      )
+    }
   }
 
   private fun streamItem(prefix: String, s: CarStream, c: CarCatalog, withUri: Boolean, group: String? = null): MediaItem {
@@ -418,6 +488,7 @@ class IqcCarService : MediaLibraryService() {
     if (musicVisible(allowed)) out.add(tile(MUSIC, "music", "My music", "music", null, STYLE_GRID, STYLE_GRID))
     if (c.news.isNotEmpty()) out.add(tile(NEWS, "news", "News", "news"))
     duaItem(c, services)?.let { out.add(it) }
+    FaithStore.load(this)?.takeIf { it.weatherUrl != null }?.let { out.add(weatherTile(c, it, null, services)) }
     if (favorites(c, allowed).isNotEmpty()) out.add(tile(FAVORITES, "favorites", "Favourites", "favorites"))
     if (recents(c, allowed).isNotEmpty()) out.add(tile(RECENT, "recent", "Recently played", "recent"))
     if (quranVisible(c, allowed) && c.featured.isNotEmpty()) out.add(tile(QURAN_FEATURED, "featured", "Featured surahs", "featured", null, STYLE_GRID))
@@ -622,7 +693,7 @@ class IqcCarService : MediaLibraryService() {
 
   private inner class LibraryCallback : MediaLibrarySession.Callback {
     override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-      if (controller.packageName in CAR_HOSTS) main.postDelayed({ maybePlayTravelDua() }, 1500)
+      if (controller.packageName in CAR_HOSTS) main.postDelayed({ greetCar() }, 1500)
       return super.onConnect(session, controller)
     }
 
@@ -665,6 +736,11 @@ class IqcCarService : MediaLibraryService() {
         val n = c.news.firstOrNull { "$NEWS_PREFIX${it.id}" == mediaId }
           ?: return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE))
         return Futures.immediateFuture(LibraryResult.ofItem(newsItem(c, n), null))
+      }
+      if (mediaId == WEATHER_ID) {
+        val cfg = FaithStore.load(this@IqcCarService)?.takeIf { it.weatherUrl != null }
+          ?: return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE))
+        return Futures.immediateFuture(LibraryResult.ofItem(weatherTile(c, cfg, null), null))
       }
       val hit = resolve(c, mediaId)?.let { (queue, index) -> queue[index] }
         ?: return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE))
@@ -714,6 +790,15 @@ class IqcCarService : MediaLibraryService() {
         // "play IQ CarPlay" with no words: carry on with the last thing played
         id = if (query.isBlank()) recents(c, premiumAllowed(c)).firstOrNull()?.mediaId ?: "" else search(c, query).firstOrNull()?.mediaId ?: ""
       }
+      if (id == WEATHER_ID) {
+        val spoken = weatherItem() ?: return Futures.immediateFailedFuture(UnsupportedOperationException("not available"))
+        attemptById.clear()
+        return Futures.transform<MediaItem, MediaSession.MediaItemsWithStartPosition>(
+          spoken,
+          { item -> MediaSession.MediaItemsWithStartPosition(listOf(item), 0, C.TIME_UNSET) },
+          MoreExecutors.directExecutor(),
+        )
+      }
       if (id.startsWith(NEWS_PREFIX)) {
         val spoken = newsQueue(c, id) ?: return Futures.immediateFailedFuture(UnsupportedOperationException("not available"))
         attemptById.clear()
@@ -734,8 +819,9 @@ class IqcCarService : MediaLibraryService() {
       mediaItems: MutableList<MediaItem>,
     ): ListenableFuture<MutableList<MediaItem>> {
       val c = catalog() ?: return Futures.immediateFailedFuture(UnsupportedOperationException("no catalogue"))
-      mediaItems.singleOrNull()?.takeIf { it.mediaId.startsWith(NEWS_PREFIX) }?.let { one ->
-        val spoken = newsQueue(c, one.mediaId) ?: return Futures.immediateFailedFuture(UnsupportedOperationException("not available"))
+      mediaItems.singleOrNull()?.takeIf { it.mediaId.startsWith(NEWS_PREFIX) || it.mediaId == WEATHER_ID }?.let { one ->
+        val spoken = (if (one.mediaId == WEATHER_ID) weatherItem() else newsQueue(c, one.mediaId))
+          ?: return Futures.immediateFailedFuture(UnsupportedOperationException("not available"))
         return Futures.transform<MediaItem, MutableList<MediaItem>>(spoken, { item -> mutableListOf(item) }, MoreExecutors.directExecutor())
       }
       val out = mutableListOf<MediaItem>()
@@ -776,6 +862,7 @@ class IqcCarService : MediaLibraryService() {
     private const val NEWS = "news"
     private const val NEWS_PREFIX = "news/"
     private const val DUA_ID = "faith/dua"
+    private const val WEATHER_ID = "faith/weather"
     private const val DUA_WINDOW_MS = 3 * 60 * 60_000L
 
     /** Android Auto on the phone, and the media centre of cars with Google built-in */

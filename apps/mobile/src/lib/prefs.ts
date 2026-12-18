@@ -27,18 +27,21 @@ export interface Prefs {
 export interface FaithPrefs {
   dua: boolean;
   adhan: boolean;
+  /** today's weather read aloud when the phone connects to the car */
+  weather: boolean;
   city: string | null;
   method: PrayerMethod;
   asr: AsrSchool;
 }
 
-export const DEFAULT_FAITH: FaithPrefs = { dua: false, adhan: false, city: null, method: 'mwl', asr: 'shafi' };
+export const DEFAULT_FAITH: FaithPrefs = { dua: false, adhan: false, weather: false, city: null, method: 'mwl', asr: 'shafi' };
 
 export function normalizeFaith(saved: Partial<FaithPrefs> | null | undefined): FaithPrefs {
   const f = saved ?? {};
   return {
     dua: f.dua === true,
     adhan: f.adhan === true,
+    weather: f.weather === true,
     city: cityById(f.city) ? f.city! : null,
     method: f.method === 'egypt' || f.method === 'jafari' ? f.method : 'mwl',
     asr: f.asr === 'hanafi' ? 'hanafi' : 'shafi',

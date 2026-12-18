@@ -66,6 +66,12 @@ export default function FaithScreen() {
         />
       ) : null}
 
+      {/* city: prayer times and the weather */}
+      <Card icon="city-variant-outline" color="#9B51E0" title={t('faith.city')}>
+        <Txt tone="dim">{city ? t('faith.city_hint') : t('faith.city_pick')}</Txt>
+        <Chips value={faith.city ?? ''} onChange={(id) => setFaithPrefs({ city: id })} items={CITIES.map((c) => ({ id: c.id, label: c[locale] }))} />
+      </Card>
+
       {/* travel prayer */}
       <Card icon="car-connected" color="#0E9F8A" title={t('faith.dua')}>
         <Txt tone="dim">{t('faith.dua_desc')}</Txt>
@@ -96,9 +102,6 @@ export default function FaithScreen() {
           ]}
         />
         {!audio.adhan ? <Note icon="information-outline" text={t('faith.no_audio')} /> : null}
-
-        <Txt v="label" tone="dim">{city ? t('faith.city') : t('faith.city_pick')}</Txt>
-        <Chips value={faith.city ?? ''} onChange={(id) => setFaithPrefs({ city: id })} items={CITIES.map((c) => ({ id: c.id, label: c[locale] }))} />
 
         <Txt v="label" tone="dim">{t('faith.method')}</Txt>
         <Chips
@@ -143,6 +146,20 @@ export default function FaithScreen() {
           </View>
         ) : null}
         {audio.adhan ? <Preview kind="adhan" /> : null}
+      </Card>
+
+      {/* weather briefing */}
+      <Card icon="weather-partly-cloudy" color="#F2994A" title={t('faith.weather')}>
+        <Txt tone="dim">{t('faith.weather_desc')}</Txt>
+        <Chips
+          value={faith.weather ? 'on' : 'off'}
+          onChange={(id) => setFaithPrefs({ weather: id === 'on' })}
+          items={[
+            { id: 'off', label: t('faith.off') },
+            { id: 'on', label: t('faith.on') },
+          ]}
+        />
+        {city ? <WeatherPreview /> : <Note icon="information-outline" text={t('faith.city_pick')} />}
       </Card>
 
       {/* spoken news */}
@@ -191,6 +208,33 @@ function Preview({ kind }: { kind: 'dua' | 'adhan' }) {
   );
 }
 
+function WeatherPreview() {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [text, setText] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  return (
+    <View style={styles.gap}>
+      <Button
+        kind="secondary"
+        icon="volume-high"
+        busy={busy}
+        label={t('faith.listen')}
+        onPress={async () => {
+          setBusy(true);
+          setFailed(false);
+          const said = await IqcDevice.previewWeather();
+          setBusy(false);
+          if (said) setText(said);
+          else setFailed(true);
+        }}
+      />
+      {text ? <Txt v="caption" tone="dim">{text}</Txt> : null}
+      {failed ? <Note icon="alert-circle-outline" text={t('faith.weather_failed')} /> : null}
+    </View>
+  );
+}
+
 function Note({ icon, text, color }: { icon: string; text: string; color?: string }) {
   const p = usePalette();
   return (
@@ -224,5 +268,6 @@ const styles = StyleSheet.create({
   timeRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.sm },
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },
   row: { flexDirection: 'row', gap: SPACE.sm },
+  gap: { gap: SPACE.sm },
   flex: { flex: 1 },
 });

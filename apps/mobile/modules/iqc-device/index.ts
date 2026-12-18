@@ -25,6 +25,7 @@ interface IqcDeviceNative {
   previewFaith(kind: string): void;
   stopFaithAudio(): void;
   ttsArabic(): Promise<boolean>;
+  previewWeather(): Promise<string | null>;
   lastCrash(): string | null;
   clearCrash(): void;
   showCrash(text: string): void;
@@ -153,5 +154,15 @@ export async function ttsArabic(): Promise<boolean | null> {
     return await native.ttsArabic();
   } catch {
     return false;
+  }
+}
+
+/** Reads today's weather aloud now (Settings › listen); returns the sentence, or null when unavailable. */
+export async function previewWeather(): Promise<string | null> {
+  if (!native) return null;
+  try {
+    return await native.previewWeather();
+  } catch {
+    return null;
   }
 }

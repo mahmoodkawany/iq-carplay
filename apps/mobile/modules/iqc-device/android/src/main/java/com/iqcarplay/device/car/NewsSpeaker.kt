@@ -116,6 +116,30 @@ internal class NewsSpeaker(context: Context) {
     return result
   }
 
+  /** Speaks right away through the phone (Settings › listen); false when no Arabic voice. */
+  fun say(text: String): ListenableFuture<Boolean> {
+    val result = SettableFuture.create<Boolean>()
+    Futures.addCallback(
+      engine(),
+      object : FutureCallback<Boolean> {
+        override fun onSuccess(ok: Boolean?) {
+          val t = tts
+          if (ok != true || t == null) {
+            result.set(false)
+            return
+          }
+          result.set(t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "preview") == TextToSpeech.SUCCESS)
+        }
+
+        override fun onFailure(t: Throwable) {
+          result.set(false)
+        }
+      },
+      MoreExecutors.directExecutor(),
+    )
+    return result
+  }
+
   /** Keeps the newest few bulletins only. */
   private fun prune() {
     val files = dir.listFiles()?.sortedByDescending { it.lastModified() } ?: return

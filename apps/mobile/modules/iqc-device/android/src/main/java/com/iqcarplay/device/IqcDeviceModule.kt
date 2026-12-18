@@ -19,6 +19,7 @@ import com.iqcarplay.device.faith.AdhanScheduler
 import com.iqcarplay.device.faith.AudioCache
 import com.iqcarplay.device.faith.FaithAudioService
 import com.iqcarplay.device.faith.FaithStore
+import com.iqcarplay.device.faith.WeatherFetch
 import com.google.common.util.concurrent.FutureCallback
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.MoreExecutors
@@ -176,6 +177,29 @@ class IqcDeviceModule : Module() {
       FaithAudioService.stop(context)
     }
 
+    /** Reads today's weather aloud through the phone now; resolves with the sentence, or null. */
+    AsyncFunction("previewWeather") { promise: Promise ->
+      val url = FaithStore.load(context)?.weatherUrl
+      if (url == null) promise.resolve(null)
+      else Thread {
+        val speech = WeatherFetch.speech(url)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+          if (speech == null) {
+            promise.resolve(null)
+            return@post
+          }
+          Futures.addCallback(
+            previewSpeaker.say(speech),
+            object : FutureCallback<Boolean> {
+              override fun onSuccess(ok: Boolean?) = promise.resolve(if (ok == true) speech else null)
+              override fun onFailure(t: Throwable) = promise.resolve(null)
+            },
+            MoreExecutors.directExecutor(),
+          )
+        }
+      }.start()
+    }
+
     /** Whether the phone has an Arabic text-to-speech voice (the car's spoken news needs one). */
     AsyncFunction("ttsArabic") { promise: Promise ->
       val speaker = NewsSpeaker(context)
@@ -220,6 +244,9 @@ class IqcDeviceModule : Module() {
       }
     }
   }
+
+  /** Kept alive so a preview is not cut off when the call returns. */
+  private val previewSpeaker by lazy { NewsSpeaker(context) }
 
   @Suppress("DEPRECATION")
   private fun legacyInsideSecureHardware(info: KeyInfo): Boolean = info.isInsideSecureHardware

@@ -101,6 +101,7 @@ internal object CarArt {
     "setup" to R.drawable.iqc_car_phone,
     "news" to R.drawable.iqc_car_news,
     "dua" to R.drawable.iqc_car_dua,
+    "weather" to R.drawable.iqc_car_weather,
   )
 
   /** Gradient tile with the service's glyph. */

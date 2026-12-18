@@ -1,3 +1,4 @@
+import { weatherSpeech, type WeatherService } from '../weather';
 import type { NewsFeeds } from '../news';
 import { z } from 'zod';
 import {
@@ -10,7 +11,7 @@ import {
   whatsappLink,
   type Locale,
   type TokenBundle,
-  languageLabel,
+  languageLabel, iraqCity,
 } from '@iq-carplay/shared';
 import type { ApiConfig } from '../config';
 import { generateCodeBatch, hashCodeAllVersions, currentPepper } from '../crypto/codes';
@@ -56,6 +57,8 @@ export interface ApiDeps {
   quranCatalog?: QuranCatalogSyncer | null;
   /** RSS headlines for the car's spoken news; omitted → no news. */
   news?: NewsFeeds | null;
+  /** Today's weather for the car's spoken briefing; omitted → unavailable. */
+  weather?: WeatherService | null;
   now?: () => Date;
   log?: (level: 'info' | 'warn' | 'error', event: string, data?: Record<string, unknown>) => void;
 }
@@ -695,6 +698,26 @@ export function createApi(deps: ApiDeps) {
           { ok: true, sources: sources.filter((s) => s.items.length > 0), server_time: now().toISOString() },
           200,
           { 'cache-control': 'private, no-store' },
+        );
+      });
+    },
+
+    /**
+     * GET /api/v1/weather?city=<id> — today's weather for one of the app's cities, as the
+     * Arabic sentence the car reads aloud. Public (no personal data), cached per city.
+     */
+    async weather(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return guard(locale, async () => {
+        const city = iraqCity(new URL(req.url).searchParams.get('city'));
+        if (!city) return apiError('invalid_request', locale);
+        const today = deps.weather ? await deps.weather.today(city) : null;
+        if (!today) return json({ ok: false, error: 'service_unavailable' }, 503, { 'cache-control': 'no-store' });
+        const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Baghdad' }).format(now()));
+        return json(
+          { ok: true, city: city.id, today, speech: weatherSpeech(city.ar, today, hour % 24) },
+          200,
+          { 'cache-control': 'public, max-age=600' },
         );
       });
     },

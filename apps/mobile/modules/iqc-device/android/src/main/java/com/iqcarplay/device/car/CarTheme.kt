@@ -35,6 +35,7 @@ internal object CarTheme {
     "locked" to (c("#9A9AA0") to c("#4A4A50")),
     "news" to (c("#FF9F45") to c("#D9480F")),
     "dua" to (c("#34D9C3") to c("#0E7C86")),
+    "weather" to (c("#FFC94D") to c("#F2711C")),
   )
 
   private data class Mono(val start: Int, val end: Int, val glyph: Int)
@@ -49,7 +50,7 @@ internal object CarTheme {
 
   private val order = listOf(
     "quran", "radio", "tv", "music", "favorites", "recent", "home", "albums", "artists",
-    "shuffle", "songs", "featured", "all_surahs", "reciters", "locked", "news", "dua",
+    "shuffle", "songs", "featured", "all_surahs", "reciters", "locked", "news", "dua", "weather",
   )
 
   /** [seed] (e.g. a station or album id hash) varies the hue a little so neighbours differ. */

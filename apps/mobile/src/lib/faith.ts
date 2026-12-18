@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as IqcDevice from '../../modules/iqc-device';
+import { API_URL } from '../config';
 import type { StringKey } from '../i18n';
 import { t } from '../i18n/use';
 import { prefsStore } from './prefs';
@@ -49,6 +50,12 @@ export async function applyFaith(): Promise<void> {
   const config = {
     dua: { enabled: faith.dua && !!audio.dua, url: audio.dua, title: t('faith.dua') },
     adhan: { enabled: times.length > 0, url: audio.adhan, fajr_url: audio.fajr, times },
+    weather: {
+      enabled: faith.weather && !!city,
+      url: city ? `${API_URL}/api/v1/weather?city=${encodeURIComponent(city.id)}` : null,
+      title: t('faith.weather'),
+      city: city ? city.ar : null,
+    },
     labels: { stop: t('faith.stop'), channel: t('faith.channel'), dua: t('faith.dua'), adhan: t('faith.adhan') },
   };
   const json = JSON.stringify(config);

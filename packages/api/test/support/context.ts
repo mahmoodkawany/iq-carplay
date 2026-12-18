@@ -7,6 +7,7 @@ import { bearerToken } from '../../src/http/respond';
 import { bytesToBase64, randomBytes, toHex } from '../../src/crypto/encoding';
 import { inRole, PgLicensingRepository } from './pg-repo';
 import { NewsFeeds } from '../../src/news';
+import { WeatherService } from '../../src/weather';
 
 export type Role = 'super_admin' | 'subscription_manager' | 'content_manager' | 'api_manager' |
   'notification_manager' | 'accountant' | 'read_only';
@@ -60,6 +61,15 @@ export const fakeFeedFetch: typeof fetch = async (input) => {
   });
 };
 
+/** Open-Meteo stand-in: a cloudy, rainy day. */
+export const fakeWeatherFetch: typeof fetch = async (input) => {
+  if (!String(input).startsWith('https://api.open-meteo.com/v1/forecast?')) return new Response('nope', { status: 404 });
+  return Response.json({
+    current: { temperature_2m: 11.6, weather_code: 3, wind_speed_10m: 12 },
+    daily: { weather_code: [63], temperature_2m_max: [17.8], temperature_2m_min: [6.4], precipitation_probability_max: [70] },
+  });
+};
+
 export async function createContext(envOverrides: Record<string, string> = {}): Promise<TestContext> {
   const pool = new pg.Pool({ connectionString: inject('dbUrl'), max: 16 });
   const config = await loadConfig(await makeEnv(envOverrides));
@@ -68,6 +78,7 @@ export async function createContext(envOverrides: Record<string, string> = {}): 
     config,
     repo,
     news: new NewsFeeds(fakeFeedFetch, 60_000),
+    weather: new WeatherService(fakeWeatherFetch, 60_000),
     async authenticateAdmin(req) {
       const t = bearerToken(req);
       if (!t?.startsWith('test-admin:')) return null;
