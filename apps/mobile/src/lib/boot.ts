@@ -1,4 +1,5 @@
 import { prefetchCarAudio } from './car';
+import { loadCarbook, rescheduleCarbook } from './carbookStore';
 import { loadCachedContent, refreshContent } from './content';
 import { loadFavorites } from './favorites';
 import { loadInbox, refreshInbox } from './inbox';
@@ -12,7 +13,8 @@ export async function bootLocal(): Promise<void> {
   await loadPrefs();
   configureNotifications();
   await initLicense();
-  await Promise.all([loadCachedContent(), loadInbox(), loadFavorites()]);
+  await Promise.all([loadCachedContent(), loadInbox(), loadFavorites(), loadCarbook()]);
+  void rescheduleCarbook();
 }
 
 let lastOnline = 0;

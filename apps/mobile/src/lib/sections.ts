@@ -21,6 +21,8 @@ export function routeFor(section: Section): string | null {
       return '/radio';
     case 'music':
       return '/music';
+    case 'carbook':
+      return '/carbook';
     case 'notifications':
       return '/notifications';
     case 'favorites':
@@ -75,5 +77,6 @@ export const FALLBACK_SECTIONS: Section[] = [
   free('contacts', 'contacts', 'phone', '#9B51E0', 'جهات الاتصال', 'پەیوەندییەکان', 'Contacts'),
   free('notifications', 'notifications', 'bell', '#F2C94C', 'الإشعارات', 'ئاگادارکردنەوەکان', 'Notifications'),
   free('favorites', 'favorites', 'heart', '#EB5757', 'المفضلة', 'دڵخوازەکان', 'Favorites'),
+  free('carbook', 'carbook', 'car-wrench', '#00A86B', 'دفتر السيارة', 'دەفتەری ئۆتۆمبێل', 'Car logbook'),
   free('my_subscription', 'my_subscription', 'badge-check', '#2D9CDB', 'اشتراكي', 'بەشداریکردنم', 'My subscription'),
 ];

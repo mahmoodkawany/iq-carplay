@@ -80,6 +80,7 @@ const SECTION_TYPES: Option[] = [
   { value: 'contacts', label: 'جهات الاتصال' },
   { value: 'radio', label: 'الراديو' },
   { value: 'music', label: 'موسيقى الهاتف (MP3)' },
+  { value: 'carbook', label: 'دفتر السيارة (الزيت والتأمين والسنوية)' },
   { value: 'notifications', label: 'الإشعارات' },
   { value: 'favorites', label: 'المفضلة' },
   { value: 'my_subscription', label: 'اشتراكي' },
