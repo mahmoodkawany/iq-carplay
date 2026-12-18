@@ -18,6 +18,7 @@ import { useI18n } from '../src/i18n/use';
 import { registerBackgroundSync } from '../src/lib/background';
 import { bootLocal, refreshOnline } from '../src/lib/boot';
 import { startCarSync } from '../src/lib/car';
+import { startFaithSync } from '../src/lib/faith';
 import { licenseStore, reevaluate } from '../src/lib/license';
 import { useStore } from '../src/lib/store';
 import { usePalette } from '../src/theme';
@@ -75,6 +76,7 @@ export default function RootLayout() {
     void refreshOnline(true);
     void registerBackgroundSync();
     const stopCarSync = startCarSync();
+    const stopFaithSync = startFaithSync();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void refreshOnline();
     });
@@ -84,6 +86,7 @@ export default function RootLayout() {
       sub.remove();
       clearInterval(timer);
       stopCarSync();
+      stopFaithSync();
     };
   }, [booted]);
 

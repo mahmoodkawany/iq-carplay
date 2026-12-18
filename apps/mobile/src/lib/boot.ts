@@ -1,4 +1,5 @@
 import { prefetchCarAudio } from './car';
+import { loadCarNews, refreshCarNews } from './carNews';
 import { loadCarbook, rescheduleCarbook } from './carbookStore';
 import { loadCachedContent, refreshContent } from './content';
 import { loadFavorites } from './favorites';
@@ -13,7 +14,7 @@ export async function bootLocal(): Promise<void> {
   await loadPrefs();
   configureNotifications();
   await initLicense();
-  await Promise.all([loadCachedContent(), loadInbox(), loadFavorites(), loadCarbook()]);
+  await Promise.all([loadCachedContent(), loadInbox(), loadFavorites(), loadCarbook(), loadCarNews()]);
   void rescheduleCarbook();
 }
 
@@ -32,4 +33,5 @@ export async function refreshOnline(force = false): Promise<void> {
   await scheduleExpiryReminders(licenseStore.get());
   // Android Auto: keep the car catalogue (radio, Quran audio, TV audio) ready for use without the app open
   void prefetchCarAudio();
+  void refreshCarNews(force);
 }

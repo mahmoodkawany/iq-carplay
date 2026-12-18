@@ -46,10 +46,18 @@ class CarArtProvider : ContentProvider() {
           CarArt.file(ctx, seg) { CarArt.surahTile(theme, n, seg.getOrNull(2) == "l") }
         }
         "logo" -> {
-          val kind = if (seg.getOrNull(2) == "tv") "tv" else "radio"
+          val kind = when (seg.getOrNull(2)) {
+            "tv" -> "tv"
+            "news" -> "news"
+            else -> "radio"
+          }
           val id = seg.getOrNull(3) ?: throw FileNotFoundException(uri.toString())
           val c = CarCatalogStore.read(ctx)
-          val url = (if (kind == "tv") c?.tv else c?.radio)?.firstOrNull { it.id == id }?.logo
+          val url = when (kind) {
+            "tv" -> c?.tv?.firstOrNull { it.id == id }?.logo
+            "news" -> c?.news?.firstOrNull { it.id == id }?.logo
+            else -> c?.radio?.firstOrNull { it.id == id }?.logo
+          }
           CarArt.file(ctx, seg) {
             val logo = url?.let { CarArt.loadLogo(ctx, it) }
             if (logo != null) CarArt.logoTile(theme, kind, logo).also { logo.recycle() }

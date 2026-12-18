@@ -6,7 +6,9 @@
 
 export type FieldType =
   | 'text' | 'textarea' | 'number' | 'boolean' | 'select' | 'url' | 'color'
-  | 'tags' | 'number_tags' | 'json' | 'datetime';
+  | 'tags' | 'number_tags' | 'json' | 'datetime'
+  /** https URL of a recording, with an upload button (stored in the public 'media' bucket) */
+  | 'audio';
 
 export interface Option {
   value: string;
@@ -245,6 +247,8 @@ export const RESOURCES: Record<string, ResourceDef> = {
       { name: 'url', label: 'الرابط', type: 'url', required: true, httpsOnly: true, ltr: true, wide: true },
       { name: 'open_mode', label: 'طريقة الفتح', type: 'select', required: true, defaultValue: 'in_app', options: [{ value: 'in_app', label: 'داخل التطبيق' }, { value: 'external', label: 'المتصفح الخارجي' }] },
       { name: 'allowed_hosts', label: 'نطاقات مسموحة إضافية', type: 'tags', ltr: true, help: 'روابط خارج هذه النطاقات تُفتح في المتصفح الخارجي' },
+      { name: 'rss_url', label: 'رابط RSS للأخبار', type: 'url', httpsOnly: true, ltr: true, wide: true, help: 'عناوين الأخبار تُقرأ بصوت عربي في تبويب «الأخبار» في السيارة' },
+      { name: 'news_in_car', label: 'أخبار مسموعة في السيارة', type: 'boolean' },
       logo,
       { name: 'description', label: 'الوصف', type: 'textarea', wide: true },
       sortOrder, enabled, premium,
@@ -456,6 +460,9 @@ export const RESOURCES: Record<string, ResourceDef> = {
       { name: 'grace_days', label: 'مدة السماح بعد الانتهاء (أيام)', type: 'number', required: true },
       { name: 'license_check_hours', label: 'التحقق من الترخيص كل (ساعات)', type: 'number', required: true },
       { name: 'offline_license_hours', label: 'مدة العمل دون إنترنت (ساعات)', type: 'number', required: true },
+      { name: 'travel_dua_audio_url', label: 'تسجيل دعاء السفر', type: 'audio', wide: true, help: 'يُشغَّل في السيارة عند توصيل الهاتف (إذا فعّله المستخدم). ارفع تسجيلاً تملك حق استخدامه.' },
+      { name: 'adhan_audio_url', label: 'تسجيل الأذان', type: 'audio', wide: true, help: 'يُرفع في أوقات الصلاة على الهاتف والسيارة لمن فعّل الأذان.' },
+      { name: 'adhan_fajr_audio_url', label: 'تسجيل أذان الفجر (اختياري)', type: 'audio', wide: true, help: 'إذا تُرك فارغاً يُستخدم تسجيل الأذان العادي.' },
     ],
     columns: [],
   },

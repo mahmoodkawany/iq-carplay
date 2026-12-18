@@ -2,6 +2,10 @@ import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 import { writeCarCatalog } from './car';
+import { rescheduleCarbook } from './carbookStore';
+import { loadCarNews, refreshCarNews } from './carNews';
+import { applyFaith } from './faith';
+import { loadSupport } from './support';
 import { loadCachedContent } from './content';
 import { loadFavorites } from './favorites';
 import { refreshInbox } from './inbox';
@@ -29,8 +33,13 @@ if (Platform.OS !== 'web' && !TaskManager.isTaskDefined(SYNC_TASK)) {
         await scheduleExpiryReminders(licenseStore.get());
       }
       // the car checks a validity window: renew it (or close it) after every licence check
-      await Promise.all([loadCachedContent(), loadFavorites(), loadCachedCatalog()]);
+      await Promise.all([loadCachedContent(), loadFavorites(), loadCachedCatalog(), loadCarNews()]);
+      if (licenseStore.get().phase === 'ready') await refreshCarNews();
       await writeCarCatalog();
+      // keep the adhan alarms 8 days ahead and move overdue logbook reminders to the next morning
+      await loadSupport();
+      await applyFaith();
+      await rescheduleCarbook();
       return BackgroundTask.BackgroundTaskResult.Success;
     } catch {
       return BackgroundTask.BackgroundTaskResult.Failed;

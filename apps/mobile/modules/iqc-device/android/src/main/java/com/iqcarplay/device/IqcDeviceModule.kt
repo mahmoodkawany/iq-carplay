@@ -14,6 +14,16 @@ import com.iqcarplay.device.car.CarArt
 import com.iqcarplay.device.car.CarCatalogStore
 import com.iqcarplay.device.car.CarUxWatcher
 import com.iqcarplay.device.car.LocalMusic
+import com.iqcarplay.device.car.NewsSpeaker
+import com.iqcarplay.device.faith.AdhanScheduler
+import com.iqcarplay.device.faith.AudioCache
+import com.iqcarplay.device.faith.FaithAudioService
+import com.iqcarplay.device.faith.FaithStore
+import com.google.common.util.concurrent.FutureCallback
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.MoreExecutors
+import expo.modules.kotlin.Promise
+import java.util.concurrent.atomic.AtomicBoolean
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -146,6 +156,45 @@ class IqcDeviceModule : Module() {
      */
     Function("carUxRestricted") {
       CarUxWatcher.restricted(context)
+    }
+
+    /** Travel prayer and adhan: settings, recordings and the alarm schedule (src/lib/faith.ts). */
+    AsyncFunction("setFaith") { json: String ->
+      val config = FaithStore.save(context, json)
+      AdhanScheduler.schedule(context, config)
+      AudioCache.sync(context, config.recordings())
+      CarCatalogStore.changed()
+    }
+
+    /** Plays the travel prayer or the adhan now (Settings › listen to test). */
+    Function("previewFaith") { kind: String ->
+      val k = if (kind == "dua") FaithAudioService.KIND_DUA else FaithAudioService.KIND_ADHAN
+      FaithAudioService.start(context, k, "", null, null)
+    }
+
+    Function("stopFaithAudio") {
+      FaithAudioService.stop(context)
+    }
+
+    /** Whether the phone has an Arabic text-to-speech voice (the car's spoken news needs one). */
+    AsyncFunction("ttsArabic") { promise: Promise ->
+      val speaker = NewsSpeaker(context)
+      val done = AtomicBoolean(false)
+      fun finish(ok: Boolean) {
+        if (done.compareAndSet(false, true)) {
+          promise.resolve(ok)
+          speaker.shutdown()
+        }
+      }
+      android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ finish(false) }, 6_000)
+      Futures.addCallback(
+        speaker.engine(),
+        object : FutureCallback<Boolean> {
+          override fun onSuccess(ok: Boolean?) = finish(ok == true)
+          override fun onFailure(t: Throwable) = finish(false)
+        },
+        MoreExecutors.directExecutor(),
+      )
     }
 
     /** Music access changed or files were added: re-read the library and refresh the car. */

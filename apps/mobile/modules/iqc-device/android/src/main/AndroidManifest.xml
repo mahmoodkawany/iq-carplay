@@ -5,6 +5,18 @@
   <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
   <!-- the same on Android 8–12 (no READ_MEDIA_AUDIO there); same declaration as expo-image's -->
   <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+  <!-- the adhan at prayer times: exact alarms (an alarm-clock-like use), re-scheduled after a reboot -->
+  <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+  <!-- the car's spoken news uses the phone's text-to-speech engine (package visibility, Android 11+) -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.TTS_SERVICE" />
+    </intent>
+  </queries>
 
   <application>
     <!-- Android Automotive OS only: driving restrictions (CarUxWatcher); absent on phones -->
@@ -20,6 +32,29 @@
         <action android:name="android.media.browse.MediaBrowserService" />
       </intent-filter>
     </service>
+
+    <!-- adhan and travel prayer playback (short, with a stop button) -->
+    <service
+        android:name="com.iqcarplay.device.faith.FaithAudioService"
+        android:exported="false"
+        android:foregroundServiceType="mediaPlayback" />
+
+    <!-- prayer-time alarms: only our own alarms reach it -->
+    <receiver
+        android:name="com.iqcarplay.device.faith.AdhanAlarmReceiver"
+        android:exported="false" />
+
+    <!-- re-schedules the adhan after a reboot, an update or a clock change -->
+    <receiver
+        android:name="com.iqcarplay.device.faith.FaithBootReceiver"
+        android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+      </intent-filter>
+    </receiver>
 
     <!-- car artwork (Android Auto only reads local images): generated tiles, logos, album covers -->
     <provider

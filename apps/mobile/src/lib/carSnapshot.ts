@@ -1,4 +1,5 @@
 import { pickName, translate, type Locale } from '../i18n';
+import type { CarNewsSource } from './carNews';
 import type { CarPrefs } from './carTheme';
 import type { Favorite } from './favorites';
 import type { LicenseView } from './license';
@@ -45,6 +46,8 @@ export interface CarSnapshot {
     reciters: { id: string; name: string; audio: Record<string, string> }[];
   };
   favorites: { kind: 'radio' | 'channel' | 'surah'; id: string; title: string }[];
+  /** headlines read aloud in the car's news tab */
+  news: CarNewsSource[];
 }
 
 export interface CarSnapshotInput {
@@ -57,6 +60,7 @@ export interface CarSnapshotInput {
   preferredReciter: string | null;
   favorites: Favorite[];
   car: CarPrefs;
+  news?: CarNewsSource[];
   now: { wall: number; elapsed: number; boot: number };
 }
 
@@ -161,6 +165,12 @@ export function buildCarSnapshot(input: CarSnapshotInput): CarSnapshot {
       no_music: t('music.none'),
       music_permission: t('music.permission'),
       music_permission_body: t('music.permission_body'),
+      news: t('car.news'),
+      news_intro: t('car.news_intro'),
+      news_outro: t('car.news_outro'),
+      news_none: t('car.news_none'),
+      tts_missing: t('car.tts_missing'),
+      dua: t('faith.dua'),
     },
     radio,
     tv,
@@ -179,6 +189,7 @@ export function buildCarSnapshot(input: CarSnapshotInput): CarSnapshot {
       reciters,
     },
     favorites,
+    news: (input.news ?? []).slice(0, 12).map((n) => ({ ...n, items: n.items.slice(0, 8) })),
   };
 }
 

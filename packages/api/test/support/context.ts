@@ -6,6 +6,7 @@ import { createApi, type IQCarPlayApi } from '../../src/http/handlers';
 import { bearerToken } from '../../src/http/respond';
 import { bytesToBase64, randomBytes, toHex } from '../../src/crypto/encoding';
 import { inRole, PgLicensingRepository } from './pg-repo';
+import { NewsFeeds } from '../../src/news';
 
 export type Role = 'super_admin' | 'subscription_manager' | 'content_manager' | 'api_manager' |
   'notification_manager' | 'accountant' | 'read_only';
@@ -46,6 +47,19 @@ export interface TestContext {
   close: () => Promise<void>;
 }
 
+/** Test RSS: https://news.example/<name>.xml returns three headlines; anything else fails. */
+export const fakeFeedFetch: typeof fetch = async (input) => {
+  const url = String(input);
+  const m = /^https:\/\/news\.example\/([a-z0-9-]+)\.xml$/.exec(url);
+  if (!m) return new Response('nope', { status: 404 });
+  const items = [1, 2, 3]
+    .map((n) => `<item><title><![CDATA[${m[1]} خبر ${n}]]></title><pubDate>Fri, 18 Dec 2026 2${n}:00:00 +0000</pubDate></item>`)
+    .join('');
+  return new Response(`<?xml version="1.0"?><rss version="2.0"><channel><title>Feed</title>${items}</channel></rss>`, {
+    headers: { 'content-type': 'application/rss+xml' },
+  });
+};
+
 export async function createContext(envOverrides: Record<string, string> = {}): Promise<TestContext> {
   const pool = new pg.Pool({ connectionString: inject('dbUrl'), max: 16 });
   const config = await loadConfig(await makeEnv(envOverrides));
@@ -53,6 +67,7 @@ export async function createContext(envOverrides: Record<string, string> = {}): 
   const api = createApi({
     config,
     repo,
+    news: new NewsFeeds(fakeFeedFetch, 60_000),
     async authenticateAdmin(req) {
       const t = bearerToken(req);
       if (!t?.startsWith('test-admin:')) return null;

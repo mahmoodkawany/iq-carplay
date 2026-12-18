@@ -72,6 +72,18 @@ export default function SettingsScreen() {
             trailing={<Icon name="chevron-left" size={26} color={p.dim} mirror={locale === 'en'} />}
             onPress={() => router.push('/music')}
           />
+          <ListRow
+            title={t('faith.title')}
+            leading={<Icon name="mosque" size={30} color="#0E9F8A" />}
+            trailing={<Icon name="chevron-left" size={26} color={p.dim} mirror={locale === 'en'} />}
+            onPress={() => router.push('/faith')}
+          />
+          <ListRow
+            title={t('carbook.title')}
+            leading={<Icon name="car-wrench" size={30} color="#00A86B" />}
+            trailing={<Icon name="chevron-left" size={26} color={p.dim} mirror={locale === 'en'} />}
+            onPress={() => router.push('/carbook')}
+          />
         </Group>
       ) : null}
 

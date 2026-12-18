@@ -7,6 +7,7 @@ import {
   type DbEntitlementResult,
   type InsertCodesParams,
   type LicensingRepository,
+  type NewsFeedSource,
   type PublicSupportSettings,
   type QuranAppSettings,
   type AppContent,
@@ -112,6 +113,15 @@ export class PgLicensingRepository implements LicensingRepository {
     return this.service(
       `select to_jsonb(s) - 'id' - 'updated_by' - 'updated_at' - 'grace_days' - 'offline_license_hours' as result
          from public.support_settings s`,
+    );
+  }
+
+  getNewsFeeds(): Promise<NewsFeedSource[]> {
+    return this.service(
+      `select coalesce(jsonb_agg(jsonb_build_object('id', w.id, 'name', w.name, 'logo_url', w.logo_url,
+                'rss_url', w.rss_url, 'is_premium', w.is_premium) order by w.sort_order), '[]'::jsonb) as result
+         from public.websites w
+        where w.is_enabled and w.news_in_car and w.rss_url is not null`,
     );
   }
 

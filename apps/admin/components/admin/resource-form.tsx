@@ -124,6 +124,8 @@ export function ResourceForm({
                     </option>
                   ))}
                 </Select>
+              ) : f.type === 'audio' ? (
+                <AudioField id={id} value={String(v ?? '')} disabled={disabled} onChange={(url) => set(f.name, url)} />
               ) : f.type === 'color' ? (
                 <div className="flex items-center gap-2">
                   <input
@@ -162,5 +164,52 @@ export function ResourceForm({
         </div>
       ) : null}
     </form>
+  );
+}
+
+/** URL field for a recording, with upload to the public media bucket and a player to check it. */
+function AudioField({ id, value, disabled, onChange }: { id: string; value: string; disabled?: boolean; onChange: (url: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function upload(file: File) {
+    setBusy(true);
+    setError(null);
+    try {
+      const body = new FormData();
+      body.append('file', file);
+      const res = await fetch('/api/admin/upload', { method: 'POST', body });
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; url?: string; error?: string };
+      if (!res.ok || !json.ok || !json.url) throw new Error(json.error || 'تعذر رفع الملف');
+      onChange(json.url);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <Input id={id} type="url" dir="ltr" placeholder="https://…/audio.mp3" value={value} disabled={disabled || busy} onChange={(e) => onChange(e.currentTarget.value)} />
+      {!disabled ? (
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border border-line bg-asphalt px-3 py-2 text-sm">
+          <input
+            type="file"
+            accept="audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/ogg,audio/wav,.mp3,.m4a,.aac,.ogg,.wav"
+            className="sr-only"
+            disabled={busy}
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              if (file) void upload(file);
+              e.currentTarget.value = '';
+            }}
+          />
+          {busy ? 'جارٍ الرفع…' : 'رفع ملف صوتي (حتى 4 ميغابايت)'}
+        </label>
+      ) : null}
+      {value && /^https:\/\//i.test(value) ? <audio controls preload="none" src={value} className="w-full" /> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
+    </div>
   );
 }

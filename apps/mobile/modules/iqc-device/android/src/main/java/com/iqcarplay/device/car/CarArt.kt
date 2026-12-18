@@ -99,6 +99,8 @@ internal object CarArt {
     "home" to R.drawable.iqc_car_home,
     "locked" to R.drawable.iqc_car_lock,
     "setup" to R.drawable.iqc_car_phone,
+    "news" to R.drawable.iqc_car_news,
+    "dua" to R.drawable.iqc_car_dua,
   )
 
   /** Gradient tile with the service's glyph. */

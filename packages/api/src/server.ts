@@ -1,3 +1,4 @@
+import { NewsFeeds } from './news';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { loadConfig } from './config';
 import { createApi, type IQCarPlayApi } from './http/handlers';
@@ -7,6 +8,9 @@ import { QURAN_INTEGRATION_KEY, QuranProvider, resolveQuranSetup, type StoredQur
 import { QuranCatalogSync } from './quran/sync';
 import { SupabaseLicensingRepository } from './repo/supabase';
 import { resolveSupabaseSecretKey } from './secret-key';
+
+/** One headline cache per serverless instance. */
+const newsFeeds = new NewsFeeds();
 
 export { hasSupabaseSecretKeySource, resolveSupabaseSecretKey } from './secret-key';
 
@@ -51,6 +55,7 @@ async function build(env: Record<string, string | undefined>): Promise<IQCarPlay
     repo,
     quran,
     quranCatalog,
+    news: newsFeeds,
     async authenticateAdmin(req) {
       const token = bearerToken(req);
       if (!token) return null;

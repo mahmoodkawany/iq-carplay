@@ -50,11 +50,13 @@ function coerceField(f: FieldDef, raw: unknown): { value?: unknown; error?: stri
       if (f.options && f.options.length && !f.options.some((o) => o.value === str)) return { error: `${f.label}: قيمة غير مسموحة` };
       return { value: str };
     }
+    case 'audio':
     case 'url': {
       if (empty) return f.required ? { error: `${f.label}: مطلوب` } : { value: null };
       const v = String(str);
-      if (f.httpsOnly ? !/^https:\/\//i.test(v) : !/^https?:\/\//i.test(v)) {
-        return { error: `${f.label}: يجب أن يبدأ بـ ${f.httpsOnly ? 'https://' : 'http:// أو https://'}` };
+      const https = f.httpsOnly || f.type === 'audio';
+      if (https ? !/^https:\/\//i.test(v) : !/^https?:\/\//i.test(v)) {
+        return { error: `${f.label}: يجب أن يبدأ بـ ${https ? 'https://' : 'http:// أو https://'}` };
       }
       return { value: v };
     }

@@ -85,6 +85,19 @@ export interface PublicSupportSettings {
   trial_enabled: boolean;
   trial_days: number;
   license_check_hours: number;
+  /** recordings uploaded by the admin: travel prayer played when the phone connects to the car, adhan */
+  travel_dua_audio_url: string | null;
+  adhan_audio_url: string | null;
+  adhan_fajr_audio_url: string | null;
+}
+
+/** A website whose RSS headlines are read aloud in the car. */
+export interface NewsFeedSource {
+  id: string;
+  name: string;
+  logo_url: string | null;
+  rss_url: string;
+  is_premium: boolean;
 }
 
 export interface InsertCodesParams {
@@ -234,6 +247,8 @@ export interface LicensingRepository {
   appNotifications(sessionId: string, limit: number): Promise<AppNotificationsResult>;
   getSecuritySettings(): Promise<SecuritySettings>;
   getSupportSettings(): Promise<PublicSupportSettings>;
+  /** Enabled websites with an RSS feed marked for the car's spoken news. */
+  getNewsFeeds(): Promise<NewsFeedSource[]>;
   getQuranSettings(): Promise<QuranAppSettings>;
   /** Enabled content for the app (cached briefly by the implementation). */
   getAppContent(): Promise<AppContent>;

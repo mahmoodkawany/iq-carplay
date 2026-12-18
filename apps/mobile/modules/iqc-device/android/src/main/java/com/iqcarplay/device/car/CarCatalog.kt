@@ -40,7 +40,7 @@ internal data class CarPrefs(
   val latinDigits: Boolean = false,
 ) {
   companion object {
-    val ALL_TABS = listOf("home", "quran", "radio", "tv", "music", "favorites", "recent")
+    val ALL_TABS = listOf("home", "quran", "radio", "tv", "music", "news", "favorites", "recent")
     val DEFAULT_TABS = listOf("home", "quran", "radio", "music")
   }
 }
@@ -50,6 +50,9 @@ internal data class CarChapter(val n: Int, val title: String, val subtitle: Stri
 internal data class CarReciter(val id: String, val name: String, val audio: Map<Int, String>)
 
 internal data class CarFavorite(val kind: String, val id: String, val title: String)
+
+/** A news website and its latest headlines (read aloud in the car's news tab). */
+internal data class CarNews(val id: String, val title: String, val logo: String?, val items: List<String>)
 
 internal class CarCatalog(
   val labels: Map<String, String>,
@@ -61,6 +64,7 @@ internal class CarCatalog(
   val chapters: List<CarChapter>,
   val reciters: List<CarReciter>,
   val favorites: List<CarFavorite>,
+  val news: List<CarNews>,
   val car: CarPrefs,
   private val writtenWall: Long,
   private val writtenElapsed: Long,
@@ -122,6 +126,15 @@ internal class CarCatalog(
           val kind = str(f, "kind") ?: return@mapNotNull null
           val id = str(f, "id") ?: return@mapNotNull null
           CarFavorite(kind, id, f.optString("title", id))
+        },
+        news = objects(o.optJSONArray("news")).mapNotNull { n ->
+          val id = str(n, "id") ?: return@mapNotNull null
+          val items = mutableListOf<String>()
+          n.optJSONArray("items")?.let { a ->
+            for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.isNotEmpty() }?.let { items.add(it) }
+          }
+          val logo = str(n, "logo")?.takeIf { it.startsWith("https://") }
+          if (items.isEmpty()) null else CarNews(id, n.optString("title", id), logo, items.take(8))
         },
         car = prefs(o.optJSONObject("car"), o.optString("locale")),
         writtenWall = o.optLong("written_wall"),

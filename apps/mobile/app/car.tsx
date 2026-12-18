@@ -20,6 +20,7 @@ const TAB_ICON: Record<CarTab, string> = {
   radio: 'radio',
   tv: 'television-classic',
   music: 'music',
+  news: 'newspaper-variant',
   favorites: 'heart',
   recent: 'history',
 };
@@ -46,6 +47,7 @@ export default function CarSettingsScreen() {
       radio: t('radio.title'),
       tv: t('car.tv'),
       music: t('music.title'),
+      news: t('car.news'),
       favorites: t('favorites.title'),
       recent: t('car.recent'),
     })[tab];

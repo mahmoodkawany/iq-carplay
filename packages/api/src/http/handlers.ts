@@ -1,3 +1,4 @@
+import type { NewsFeeds } from '../news';
 import { z } from 'zod';
 import {
   activationSigningMessage,
@@ -53,6 +54,8 @@ export interface ApiDeps {
   quran?: QuranClient | QuranProvider | null;
   /** Keeps reciters/translations/tafsirs in step with Quran Foundation; omitted in tests. */
   quranCatalog?: QuranCatalogSyncer | null;
+  /** RSS headlines for the car's spoken news; omitted → no news. */
+  news?: NewsFeeds | null;
   now?: () => Date;
   log?: (level: 'info' | 'warn' | 'error', event: string, data?: Record<string, unknown>) => void;
 }
@@ -662,6 +665,34 @@ export function createApi(deps: ApiDeps) {
             app_version: c.app_version,
             server_time: now().toISOString(),
           },
+          200,
+          { 'cache-control': 'private, no-store' },
+        );
+      });
+    },
+
+    /**
+     * GET /api/v1/news (Bearer) — latest headlines per website, for the spoken news in the car.
+     * Premium sources only with access; titles only, never article text.
+     */
+    async news(req: Request): Promise<Response> {
+      const locale = localeOf(req);
+      return guard(locale, async () => {
+        const claims = await accessClaims(req);
+        if (!claims) return apiError('unauthorized', locale);
+        const ent = await repo.sessionEntitlement(claims.sid, null);
+        if (!ent.ok) return apiError(ent.error, locale);
+        const feeds = deps.news ? (await repo.getNewsFeeds()).filter((f) => ent.has_access || !f.is_premium) : [];
+        const sources = await Promise.all(
+          feeds.map(async (f) => ({
+            id: f.id,
+            name: f.name,
+            logo_url: f.logo_url,
+            items: await deps.news!.headlines(f.rss_url, 8),
+          })),
+        );
+        return json(
+          { ok: true, sources: sources.filter((s) => s.items.length > 0), server_time: now().toISOString() },
           200,
           { 'cache-control': 'private, no-store' },
         );

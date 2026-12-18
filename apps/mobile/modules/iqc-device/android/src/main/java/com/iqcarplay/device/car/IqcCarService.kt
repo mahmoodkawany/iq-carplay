@@ -26,7 +26,12 @@ import androidx.media3.session.SessionError
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
 import com.iqcarplay.device.R
+import com.iqcarplay.device.faith.AudioCache
+import com.iqcarplay.device.faith.FaithStore
+import java.io.File
+import java.security.MessageDigest
 
 /**
  * Android Auto: every IQ CarPlay service the car allows while driving — Holy Quran, radio,
@@ -45,6 +50,7 @@ class IqcCarService : MediaLibraryService() {
   private lateinit var player: ExoPlayer
   private val main = Handler(Looper.getMainLooper())
   private var musicObserver: ContentObserver? = null
+  private lateinit var speaker: NewsSpeaker
   @Volatile private var rootLimit = 4
 
   /** mediaId → candidate URLs (primary, then backups) for the items in the current queue */
@@ -62,6 +68,7 @@ class IqcCarService : MediaLibraryService() {
 
   override fun onCreate() {
     super.onCreate()
+    speaker = NewsSpeaker(this)
     player = ExoPlayer.Builder(this)
       .setAudioAttributes(
         AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
@@ -122,6 +129,7 @@ class IqcCarService : MediaLibraryService() {
 
   override fun onDestroy() {
     main.removeCallbacks(watchdog)
+    speaker.shutdown()
     CarCatalogStore.onChange = null
     musicObserver?.let { contentResolver.unregisterContentObserver(it) }
     musicObserver = null
@@ -135,7 +143,7 @@ class IqcCarService : MediaLibraryService() {
 
   private fun notifyEverything() {
     val s = session ?: return
-    for (id in listOf(ROOT, HOME, RADIO, TV, QURAN, QURAN_ALL, QURAN_RECITERS, QURAN_FEATURED, FAVORITES, RECENT, MUSIC, MUSIC_SONGS, MUSIC_ALBUMS, MUSIC_ARTISTS)) {
+    for (id in listOf(ROOT, HOME, RADIO, TV, NEWS, QURAN, QURAN_ALL, QURAN_RECITERS, QURAN_FEATURED, FAVORITES, RECENT, MUSIC, MUSIC_SONGS, MUSIC_ALBUMS, MUSIC_ARTISTS)) {
       s.notifyChildrenChanged(id, Int.MAX_VALUE, null)
     }
   }
@@ -211,6 +219,12 @@ class IqcCarService : MediaLibraryService() {
 
   private fun albumArt(c: CarCatalog, albumId: Long): Uri = CarArt.uri(this, "album", c.car.theme, albumId.toString())
 
+  private fun newsArt(c: CarCatalog, n: CarNews): Uri {
+    val logo = n.logo
+    return if (c.car.logos && logo != null) CarArt.uri(this, "logo", c.car.theme, "news", n.id, CarArt.hash(logo))
+    else seedArt(c, "news", n.id)
+  }
+
   // ---------------------------------------------------------------------------
   // media items
   // ---------------------------------------------------------------------------
@@ -276,6 +290,58 @@ class IqcCarService : MediaLibraryService() {
 
   private fun listStyle(c: CarCatalog) = if (c.car.grid) STYLE_GRID else STYLE_LIST
 
+  private fun newsItem(c: CarCatalog, n: CarNews, uri: String? = null): MediaItem =
+    playable("$NEWS_PREFIX${n.id}", n.title, n.items.firstOrNull(), newsArt(c, n), MediaMetadata.MEDIA_TYPE_NEWS, uri)
+
+  /** The travel prayer, when the admin uploaded a recording (played from the phone's copy). */
+  private fun duaItem(c: CarCatalog?, group: String? = null, withUri: Boolean = false): MediaItem? {
+    val cfg = FaithStore.load(this) ?: return null
+    val uri = AudioCache.playable(this, cfg.duaUrl) ?: return null
+    return playable(DUA_ID, cfg.duaTitle, "IQ CarPlay", svcArt(c, "dua"), MediaMetadata.MEDIA_TYPE_MUSIC, if (withUri) uri.toString() else null, group)
+  }
+
+  /** What the phone reads aloud for one website: its name, then each headline. */
+  private fun bulletin(c: CarCatalog, n: CarNews): String = buildString {
+    append(c.label("news_intro", "{source}").replace("{source}", n.title)).append('\n')
+    for (h in n.items) append(h.trimEnd('.', ' ', '\u06D4')).append(".\n")
+    append(c.label("news_outro", ""))
+  }
+
+  private fun textKey(text: String): String =
+    MessageDigest.getInstance("SHA-1").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }.take(24)
+
+  /** Speaks the bulletin to a file first, then hands the car a normal audio track. */
+  private fun newsQueue(c: CarCatalog, mediaId: String): ListenableFuture<MediaItem>? {
+    val n = c.news.firstOrNull { "$NEWS_PREFIX${it.id}" == mediaId } ?: return null
+    val text = bulletin(c, n)
+    return Futures.transform<File?, MediaItem>(
+      speaker.speakToFile(textKey(text), text),
+      { file ->
+        if (file == null) throw UnsupportedOperationException(c.label("tts_missing", "No Arabic voice on the phone"))
+        newsItem(c, n, Uri.fromFile(file).toString())
+      },
+      MoreExecutors.directExecutor(),
+    )
+  }
+
+  /** Android Auto (or the car's own media centre) connected: play the travel prayer once per trip. */
+  private fun maybePlayTravelDua() {
+    val cfg = FaithStore.load(this) ?: return
+    if (!cfg.duaEnabled) return
+    val state = player.playbackState
+    if (player.isPlaying || state == Player.STATE_BUFFERING) return
+    // never replace something the driver paused
+    if (player.mediaItemCount > 0 && state == Player.STATE_READY) return
+    val now = System.currentTimeMillis()
+    if (FaithStore.duaPlayedWithin(this, now, DUA_WINDOW_MS)) return
+    val item = duaItem(catalog(), null, true) ?: return
+    FaithStore.markDuaPlayed(this, now)
+    attemptById.clear()
+    player.setMediaItem(item)
+    player.prepare()
+    player.play()
+  }
+
   private fun streamItem(prefix: String, s: CarStream, c: CarCatalog, withUri: Boolean, group: String? = null): MediaItem {
     val kind = if (prefix == TV_PREFIX) "tv" else "radio"
     return playable(
@@ -314,6 +380,7 @@ class IqcCarService : MediaLibraryService() {
     "radio" -> if (visibleStreams(c.radio, allowed).isNotEmpty()) folder(RADIO, c.label("radio", "Radio"), icon(R.drawable.iqc_car_radio), playable = listStyle(c)) else null
     "tv" -> if (visibleStreams(c.tv, allowed).isNotEmpty()) folder(TV, c.label("tv", "Live TV audio"), icon(R.drawable.iqc_car_tv), playable = listStyle(c)) else null
     "music" -> if (musicVisible(allowed)) folder(MUSIC, c.label("music", "My music"), icon(R.drawable.iqc_car_music), browsable = STYLE_GRID, playable = STYLE_GRID) else null
+    "news" -> if (c.news.isNotEmpty()) folder(NEWS, c.label("news", "News"), icon(R.drawable.iqc_car_news), playable = listStyle(c)) else null
     "favorites" -> if (favorites(c, allowed).isNotEmpty()) folder(FAVORITES, c.label("favorites", "Favourites"), icon(R.drawable.iqc_car_favorite), playable = listStyle(c)) else null
     "recent" -> if (recents(c, allowed).isNotEmpty()) folder(RECENT, c.label("recent", "Recently played"), icon(R.drawable.iqc_car_recent), playable = listStyle(c)) else null
     else -> null
@@ -349,6 +416,8 @@ class IqcCarService : MediaLibraryService() {
     if (visibleStreams(c.radio, allowed).isNotEmpty()) out.add(tile(RADIO, "radio", "Radio", "radio"))
     if (visibleStreams(c.tv, allowed).isNotEmpty()) out.add(tile(TV, "tv", "Live TV audio", "tv"))
     if (musicVisible(allowed)) out.add(tile(MUSIC, "music", "My music", "music", null, STYLE_GRID, STYLE_GRID))
+    if (c.news.isNotEmpty()) out.add(tile(NEWS, "news", "News", "news"))
+    duaItem(c, services)?.let { out.add(it) }
     if (favorites(c, allowed).isNotEmpty()) out.add(tile(FAVORITES, "favorites", "Favourites", "favorites"))
     if (recents(c, allowed).isNotEmpty()) out.add(tile(RECENT, "recent", "Recently played", "recent"))
     if (quranVisible(c, allowed) && c.featured.isNotEmpty()) out.add(tile(QURAN_FEATURED, "featured", "Featured surahs", "featured", null, STYLE_GRID))
@@ -417,6 +486,7 @@ class IqcCarService : MediaLibraryService() {
       parentId == TV -> groupedStreams(TV_PREFIX, visibleStreams(c.tv, allowed), c)
       parentId == FAVORITES -> favorites(c, allowed)
       parentId == RECENT -> recents(c, allowed)
+      parentId == NEWS -> c.news.map { newsItem(c, it) }
       parentId == LOCKED || parentId == SETUP || parentId == MUSIC_NOTICE -> emptyList()
 
       parentId.startsWith(MUSIC) && !musicVisible(allowed) -> emptyList()
@@ -485,6 +555,7 @@ class IqcCarService : MediaLibraryService() {
       return queue to (start - from)
     }
     return when {
+      mediaId == DUA_ID -> duaItem(c, null, true)?.let { listOf(it) to 0 }
       mediaId.startsWith(RADIO_PREFIX) -> streams(RADIO_PREFIX, c.radio)
       mediaId.startsWith(TV_PREFIX) -> streams(TV_PREFIX, c.tv)
       mediaId.startsWith(QURAN_PREFIX) -> {
@@ -550,6 +621,11 @@ class IqcCarService : MediaLibraryService() {
   // ---------------------------------------------------------------------------
 
   private inner class LibraryCallback : MediaLibrarySession.Callback {
+    override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+      if (controller.packageName in CAR_HOSTS) main.postDelayed({ maybePlayTravelDua() }, 1500)
+      return super.onConnect(session, controller)
+    }
+
     override fun onGetLibraryRoot(
       session: MediaLibrarySession,
       browser: MediaSession.ControllerInfo,
@@ -585,6 +661,11 @@ class IqcCarService : MediaLibraryService() {
       mediaId: String,
     ): ListenableFuture<LibraryResult<MediaItem>> {
       val c = catalog() ?: return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE))
+      if (mediaId.startsWith(NEWS_PREFIX)) {
+        val n = c.news.firstOrNull { "$NEWS_PREFIX${it.id}" == mediaId }
+          ?: return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE))
+        return Futures.immediateFuture(LibraryResult.ofItem(newsItem(c, n), null))
+      }
       val hit = resolve(c, mediaId)?.let { (queue, index) -> queue[index] }
         ?: return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE))
       return Futures.immediateFuture(LibraryResult.ofItem(hit, null))
@@ -633,6 +714,15 @@ class IqcCarService : MediaLibraryService() {
         // "play IQ CarPlay" with no words: carry on with the last thing played
         id = if (query.isBlank()) recents(c, premiumAllowed(c)).firstOrNull()?.mediaId ?: "" else search(c, query).firstOrNull()?.mediaId ?: ""
       }
+      if (id.startsWith(NEWS_PREFIX)) {
+        val spoken = newsQueue(c, id) ?: return Futures.immediateFailedFuture(UnsupportedOperationException("not available"))
+        attemptById.clear()
+        return Futures.transform<MediaItem, MediaSession.MediaItemsWithStartPosition>(
+          spoken,
+          { item -> MediaSession.MediaItemsWithStartPosition(listOf(item), 0, C.TIME_UNSET) },
+          MoreExecutors.directExecutor(),
+        )
+      }
       val resolved = resolve(c, id) ?: return Futures.immediateFailedFuture(UnsupportedOperationException("not available"))
       attemptById.clear()
       return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(resolved.first, resolved.second, C.TIME_UNSET))
@@ -644,6 +734,10 @@ class IqcCarService : MediaLibraryService() {
       mediaItems: MutableList<MediaItem>,
     ): ListenableFuture<MutableList<MediaItem>> {
       val c = catalog() ?: return Futures.immediateFailedFuture(UnsupportedOperationException("no catalogue"))
+      mediaItems.singleOrNull()?.takeIf { it.mediaId.startsWith(NEWS_PREFIX) }?.let { one ->
+        val spoken = newsQueue(c, one.mediaId) ?: return Futures.immediateFailedFuture(UnsupportedOperationException("not available"))
+        return Futures.transform<MediaItem, MutableList<MediaItem>>(spoken, { item -> mutableListOf(item) }, MoreExecutors.directExecutor())
+      }
       val out = mutableListOf<MediaItem>()
       for (item in mediaItems) {
         val resolved = resolve(c, item.mediaId) ?: continue
@@ -679,6 +773,13 @@ class IqcCarService : MediaLibraryService() {
     private const val QURAN_PREFIX = "quran/"
     private const val MUSIC_PREFIX = "music/"
     private const val MUSIC_SHUFFLE = "music/shuffle"
+    private const val NEWS = "news"
+    private const val NEWS_PREFIX = "news/"
+    private const val DUA_ID = "faith/dua"
+    private const val DUA_WINDOW_MS = 3 * 60 * 60_000L
+
+    /** Android Auto on the phone, and the media centre of cars with Google built-in */
+    private val CAR_HOSTS = setOf("com.google.android.projection.gearhead", "com.android.car.media")
 
     // Android Auto hints (documented string keys; Media3's constants are @UnstableApi)
     private const val CONTENT_STYLE_BROWSABLE = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"

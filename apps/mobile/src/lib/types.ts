@@ -141,6 +141,10 @@ export interface SupportInfo {
     expired_title: string;
     expired_body: string;
     activation_help_text: string;
+    /** recordings the admin uploaded (older servers omit them) */
+    travel_dua_audio_url?: string | null;
+    adhan_audio_url?: string | null;
+    adhan_fajr_audio_url?: string | null;
   };
   whatsapp_text: string;
   whatsapp_link: string | null;

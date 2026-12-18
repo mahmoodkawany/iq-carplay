@@ -7,6 +7,7 @@ import {
   type DbEntitlementResult,
   type InsertCodesParams,
   type LicensingRepository,
+  type NewsFeedSource,
   type PublicSupportSettings,
   type QuranAppSettings,
   type AppContent,
@@ -111,11 +112,25 @@ export class SupabaseLicensingRepository implements LicensingRepository {
       .select(
         'support_phone, whatsapp_number, whatsapp_message, support_email, working_hours, website_url, ' +
           'privacy_policy_url, expired_title, expired_body, activation_help_text, show_call_button, ' +
-          'show_renew_button, renewal_price_iqd, trial_enabled, trial_days, license_check_hours',
+          'show_renew_button, renewal_price_iqd, trial_enabled, trial_days, license_check_hours, ' +
+          'travel_dua_audio_url, adhan_audio_url, adhan_fajr_audio_url',
       )
       .single();
     if (error) throw new Error(`support_settings: ${error.message}`);
     return data as unknown as PublicSupportSettings;
+  }
+
+  async getNewsFeeds(): Promise<NewsFeedSource[]> {
+    const { data, error } = await this.service
+      .from('websites')
+      .select('id, name, logo_url, rss_url, is_premium')
+      .eq('is_enabled', true)
+      .eq('news_in_car', true)
+      .not('rss_url', 'is', null)
+      .order('sort_order', { ascending: true })
+      .limit(12);
+    if (error) throw new Error(`websites: ${error.message}`);
+    return (data ?? []) as unknown as NewsFeedSource[];
   }
 
   private quranCache: { value: QuranAppSettings; at: number } | null = null;

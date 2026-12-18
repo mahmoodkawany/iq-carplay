@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as IqcDevice from '../../modules/iqc-device';
+import { carNewsStore } from './carNews';
 import { buildCarSnapshot, carSnapshotKey } from './carSnapshot';
 import { contentStore } from './content';
 import { favoritesStore } from './favorites';
@@ -54,6 +55,7 @@ export async function writeCarCatalog(): Promise<void> {
       preferredReciter: prefsStore.get().reciterId,
       favorites: favoritesStore.get(),
       car: prefsStore.get().car,
+      news: carNewsStore.get(),
       now: { wall: Date.now(), elapsed: IqcDevice.elapsedRealtime(), boot: IqcDevice.bootCount() },
     });
     const key = carSnapshotKey(snapshot);
@@ -77,7 +79,7 @@ export function startCarSync(): () => void {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => void writeCarCatalog(), 800);
   };
-  const stores = [licenseStore, contentStore, catalogStore, favoritesStore, prefsStore] as const;
+  const stores = [licenseStore, contentStore, catalogStore, favoritesStore, prefsStore, carNewsStore] as const;
   const unsubscribe = stores.map((s) => s.subscribe(schedule));
   schedule();
   return () => {

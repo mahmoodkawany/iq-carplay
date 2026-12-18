@@ -5,7 +5,7 @@ import type { Locale } from '../i18n';
  * draws the artwork with the same colours; this copy is only for the on-phone preview.
  */
 export type CarThemeName = 'vivid' | 'midnight' | 'graphite' | 'emerald' | 'sunset' | 'ocean';
-export type CarTab = 'home' | 'quran' | 'radio' | 'tv' | 'music' | 'favorites' | 'recent';
+export type CarTab = 'home' | 'quran' | 'radio' | 'tv' | 'music' | 'news' | 'favorites' | 'recent';
 
 export interface CarPrefs {
   theme: CarThemeName;
@@ -19,7 +19,7 @@ export interface CarPrefs {
   parkedVideo: boolean;
 }
 
-export const CAR_TABS: CarTab[] = ['home', 'quran', 'radio', 'tv', 'music', 'favorites', 'recent'];
+export const CAR_TABS: CarTab[] = ['home', 'quran', 'radio', 'tv', 'music', 'news', 'favorites', 'recent'];
 export const DEFAULT_CAR: CarPrefs = { theme: 'vivid', tabs: ['home', 'quran', 'radio', 'music'], layout: 'grid', logos: true, parkedVideo: false };
 export const MAX_CAR_TABS = 4;
 
@@ -42,6 +42,8 @@ const VIVID: Record<string, Pair> = {
   favorites: ['#FFE14D', '#FF8A00'],
   recent: ['#C774F5', '#5E4AE3'],
   home: ['#6EDCFF', '#0A6CFF'],
+  news: ['#FF9F45', '#D9480F'],
+  dua: ['#34D9C3', '#0E7C86'],
 };
 
 const MONO: Record<Exclude<CarThemeName, 'vivid'>, { pair: Pair; glyph: string }> = {
@@ -52,7 +54,7 @@ const MONO: Record<Exclude<CarThemeName, 'vivid'>, { pair: Pair; glyph: string }
   ocean: { pair: ['#22B8F0', '#1238A8'], glyph: '#FFFFFF' },
 };
 
-const ORDER = ['quran', 'radio', 'tv', 'music', 'favorites', 'recent', 'home'];
+const ORDER = ['quran', 'radio', 'tv', 'music', 'favorites', 'recent', 'home', 'news', 'dua'];
 
 function rotateHue(hex: string, degrees: number): string {
   const n = parseInt(hex.slice(1), 16);

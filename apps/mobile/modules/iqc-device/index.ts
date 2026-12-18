@@ -21,6 +21,10 @@ interface IqcDeviceNative {
   listSongs(): Promise<string>;
   musicChanged(): void;
   carUxRestricted(): boolean | null;
+  setFaith(json: string): Promise<void>;
+  previewFaith(kind: string): void;
+  stopFaithAudio(): void;
+  ttsArabic(): Promise<boolean>;
   lastCrash(): string | null;
   clearCrash(): void;
   showCrash(text: string): void;
@@ -126,4 +130,28 @@ export function musicChanged(): void {
  */
 export function carUxRestricted(): boolean | null {
   return native ? native.carUxRestricted() : null;
+}
+
+/** Travel prayer and adhan: settings, recordings and the alarm schedule (see src/lib/faith.ts). */
+export async function setFaith(json: string): Promise<void> {
+  if (native) await native.setFaith(json);
+}
+
+/** Plays the travel prayer or the adhan now, to check the sound. */
+export function previewFaith(kind: 'dua' | 'adhan'): void {
+  if (native) native.previewFaith(kind);
+}
+
+export function stopFaithAudio(): void {
+  if (native) native.stopFaithAudio();
+}
+
+/** Whether the phone can read Arabic aloud (needed for the spoken news in the car). */
+export async function ttsArabic(): Promise<boolean | null> {
+  if (!native) return null;
+  try {
+    return await native.ttsArabic();
+  } catch {
+    return false;
+  }
 }
