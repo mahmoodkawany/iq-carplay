@@ -14,6 +14,13 @@
       </intent-filter>
     </service>
 
+    <!-- created before Application.onCreate: installs the crash recorder as early as possible -->
+    <provider
+        android:name="com.iqcarplay.device.CrashProvider"
+        android:authorities="${applicationId}.iqccrash"
+        android:exported="false"
+        android:initOrder="1000" />
+
     <!-- shown instead of the app closing silently after an unrecoverable error -->
     <activity
         android:name="com.iqcarplay.device.CrashActivity"
